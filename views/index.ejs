@@ -123,6 +123,22 @@
     .search-result-row { display: flex; align-items: stretch; gap: 5px; }
     .search-result-row .search-result { flex: 1; min-width: 0; }
     .search-route-button { flex: 0 0 auto; align-self: center; border: 0; border-radius: 8px; padding: 8px; background: #e8f3ec; color: #176b43; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+    
+    .tour-dialog { width:min(100%,720px); max-height:min(90vh,820px); overflow-y:auto; padding:24px; border-radius:18px; background:#fff; box-shadow:0 18px 60px rgb(0 0 0 / 22%); }
+    .tour-list { display:grid; gap:9px; margin:14px 0; }
+    .tour-row { display:flex; align-items:center; gap:8px; padding:11px; border:1px solid #e1e8e3; border-radius:10px; }
+    .tour-row-info { flex:1; min-width:0; } .tour-row-info strong,.tour-row-info small { display:block; } .tour-row-info small { margin-top:3px; color:#718078; font-size:12px; }
+    .tour-row button,.tour-order button { border:0; border-radius:8px; padding:8px 10px; background:#edf1ee; color:#26382e; font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
+    .tour-row button.delete { background:#fff0ee; color:#a12c20; }
+    .tour-editor { display:none; margin-top:18px; padding-top:16px; border-top:1px solid #e6ebe7; } .tour-editor.visible { display:block; }
+    .tour-selection-hint { padding:10px 12px; border-radius:9px; background:#edf6ef; color:#285c3e; font-size:13px; line-height:1.5; }
+    .tour-selected-list { display:grid; gap:7px; margin:10px 0; padding:0; list-style:none; }
+    .tour-selected-list li { display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid #e1e8e3; border-radius:9px; }
+    .tour-selected-list li strong { flex:1; font-size:13px; } .tour-order { display:flex; gap:4px; }
+    .tour-message { min-height:18px; margin:8px 0; color:#a12c20; font-size:12px; }
+    .tour-number { display:grid; width:30px; height:30px; place-items:center; border:2px solid #fff; border-radius:50%; background:#176b43; color:#fff; font-size:13px; font-weight:800; box-shadow:0 1px 5px rgb(0 0 0 / 35%); }
+    .tour-map-summary { position:absolute; z-index:740; top:14px; right:14px; display:none; max-width:min(340px,calc(100vw - 28px)); padding:12px 15px; border:1px solid #dfe7e1; border-radius:12px; background:#fff; box-shadow:0 4px 16px rgb(0 0 0 / 14%); font-size:13px; }
+    .tour-map-summary.visible { display:block; } .tour-map-summary strong { display:block; margin-bottom:4px; } .tour-map-summary button { margin-left:8px; border:0; border-radius:7px; padding:5px 8px; background:#edf1ee; cursor:pointer; }
     .leaflet-control-attribution { font-size: 10px; }
     @media (max-width: 600px) {
       .topbar { min-height: 60px; padding: 7px 12px; gap: 9px; }
@@ -151,6 +167,7 @@
       <div id="search-results" class="search-results" role="listbox" aria-label="Suchergebnisse"></div>
     </div>
     <button id="list-button" class="list-button" type="button" aria-expanded="false">☰ Orte</button>
+    <button id="tours-button" class="list-button" type="button">🧭 Touren</button>
     <button id="filter-button" class="filter-button" type="button" aria-expanded="false">☷ Filter</button>
     <button id="new-poi-button" class="primary-button" type="button">＋ Neuer POI</button>
     <div id="filter-panel" class="filter-panel" aria-label="Kategorien filtern">
@@ -162,6 +179,7 @@
   <main>
     <div id="map" role="region" aria-label="Interaktive Karte von Offenburg"></div>
     <div id="map-hint" class="map-hint" role="status">Klicke auf die Karte, um den Standort deines POI auszuwählen.</div>
+    <div id="tour-map-summary" class="tour-map-summary"><strong id="tour-map-name"></strong><span id="tour-map-details"></span><button id="hide-tour-map" type="button">Ausblenden</button></div>
     <section id="route-panel" class="route-panel" aria-label="Routenplanung">
       <div class="route-panel-header"><h2>Route planen</h2><button id="route-close" class="route-close" type="button" aria-label="Routenplanung schließen">✕</button></div>
       <div class="route-controls"><select id="route-mode" aria-label="Verkehrsmittel"><option value="foot">🚶 Zu Fuß</option><option value="bike">🚲 Fahrrad</option><option value="car">🚗 Auto</option></select></div>
@@ -212,6 +230,22 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <div id="tours-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tours-title">
+    <section class="tour-dialog">
+      <div class="sidebar-heading" style="padding:0 0 12px"><h2 id="tours-title">Meine Touren</h2><button id="close-tours" class="sidebar-close" type="button">Schließen ✕</button></div>
+      <div id="tour-list" class="tour-list"></div>
+      <button id="new-tour" class="primary-button" type="button">＋ Neue Tour erstellen</button>
+      <form id="tour-editor" class="tour-editor">
+        <h3 id="tour-editor-title" class="dialog-heading">Neue Tour</h3>
+        <label class="form-field"><span>Name der Tour</span><input id="tour-name" maxlength="100" required placeholder="z. B. Historische Innenstadt"></label>
+        <label class="form-field"><span>Empfohlene Fortbewegungsart</span><select id="tour-mode"><option value="foot">🚶 Zu Fuß</option><option value="bike">🚲 Fahrrad</option><option value="car">🚗 Auto</option></select></label>
+        <p class="tour-selection-hint">Klicke auf die POI-Markierungen auf der Karte, um sie zur Tour hinzuzufügen oder daraus zu entfernen. Die Reihenfolge kannst du unten mit ↑ und ↓ ändern. Mindestens zwei POIs auswählen.</p>
+        <ol id="tour-selected-list" class="tour-selected-list"></ol><p id="tour-message" class="tour-message" role="status"></p>
+        <div class="form-actions"><button id="cancel-tour" class="secondary-button" type="button">Abbrechen</button><button class="save-button" type="submit">Tour speichern</button></div>
+      </form>
+    </section>
+  </div>
+
   <script>
     const offenburg = [48.4730, 7.9440];
     const map = L.map("map").setView(offenburg, 14);
@@ -262,6 +296,12 @@
     let editingPoiId = null;
     let pois = [];
     const poiMarkers = new Map();
+    const tourLayer = L.layerGroup().addTo(map);
+    let tours = [], editingTourId = null, tourSelectionActive = false, selectedTourPoiIds = [], activeTourRequestId = 0;
+    const toursModal = document.getElementById("tours-modal"), tourEditor = document.getElementById("tour-editor");
+    const tourList = document.getElementById("tour-list"), tourNameInput = document.getElementById("tour-name");
+    const tourModeSelect = document.getElementById("tour-mode"), tourSelectedList = document.getElementById("tour-selected-list");
+    const tourMessage = document.getElementById("tour-message"), tourMapSummary = document.getElementById("tour-map-summary");
 
     async function apiRequest(url, options = {}) {
       const response = await fetch(url, {
@@ -392,7 +432,8 @@
         try {
           await apiRequest("/api/pois/" + encodeURIComponent(poi.id), { method: "DELETE" });
           pois = pois.filter((item) => item.id !== poi.id);
-          renderPois();
+          tours = tours.map((tour) => ({ ...tour, poiIds: tour.poiIds.filter((id) => id !== poi.id) })).filter((tour) => tour.poiIds.length >= 2);
+          renderPois(); renderTours(); clearTourMap();
           map.closePopup();
         } catch (error) {
           window.alert(error.message);
@@ -401,6 +442,12 @@
       actions.append(editButton, routeButton, deleteButton);
       content.append(heading, description, categoryLine, address, author, actions);
       marker.bindPopup(content);
+      marker.on("click", (event) => {
+        if (!tourSelectionActive) return;
+        L.DomEvent.stopPropagation(event);
+        toggleTourPoi(poi.id);
+        marker.closePopup();
+      });
     }
 
     function renderPois() {
@@ -802,13 +849,100 @@
       }
     });
 
+
+    function modeLabel(mode) { return ({ foot:"Zu Fuß", bike:"Fahrrad", car:"Auto" })[mode] || "Zu Fuß"; }
+    function renderTours() {
+      tourList.replaceChildren();
+      if (!tours.length) { const p=document.createElement("p"); p.className="sidebar-empty"; p.textContent="Noch keine Touren vorhanden. Erstelle deine erste Tour."; tourList.append(p); return; }
+      tours.forEach((tour) => {
+        const row=document.createElement("div"); row.className="tour-row";
+        const info=document.createElement("div"); info.className="tour-row-info";
+        const name=document.createElement("strong"); name.textContent=tour.name;
+        const detail=document.createElement("small"); detail.textContent=modeLabel(tour.mode)+" · "+tour.poiIds.length+" POIs"; info.append(name,detail);
+        const show=document.createElement("button"); show.type="button"; show.textContent="Anzeigen"; show.addEventListener("click",()=>{ toursModal.classList.remove("visible"); displayTour(tour); });
+        const edit=document.createElement("button"); edit.type="button"; edit.textContent="Bearbeiten"; edit.addEventListener("click",()=>openTourEditor(tour));
+        const del=document.createElement("button"); del.type="button"; del.className="delete"; del.textContent="Löschen";
+        del.addEventListener("click",async()=>{ if(!window.confirm('Möchtest du die Tour "'+tour.name+'" wirklich löschen?')) return; try { await apiRequest("/api/tours/"+encodeURIComponent(tour.id),{method:"DELETE"}); tours=tours.filter(x=>x.id!==tour.id); renderTours(); clearTourMap(); } catch(e){window.alert(e.message);} });
+        row.append(info,show,edit,del); tourList.append(row);
+      });
+    }
+    function openTourEditor(tour=null) {
+      editingTourId=tour?tour.id:null; selectedTourPoiIds=tour?[...tour.poiIds]:[];
+      document.getElementById("tour-editor-title").textContent=tour?"Tour bearbeiten":"Neue Tour erstellen";
+      tourNameInput.value=tour?.name||""; tourModeSelect.value=tour?.mode||"foot"; tourMessage.textContent="";
+      tourEditor.classList.add("visible"); tourSelectionActive=true;
+      visibleCategoryIds=new Set(categories.map(x=>x.id)); renderCategoryControls(); renderPois(); renderTourSelection();
+      tourMessage.textContent="Wähle jetzt die POIs direkt auf der Karte aus.";
+    }
+    function closeTourEditor() { tourEditor.classList.remove("visible"); tourSelectionActive=false; editingTourId=null; selectedTourPoiIds=[]; renderPois(); }
+    function toggleTourPoi(id) { if(!tourSelectionActive)return; const i=selectedTourPoiIds.indexOf(id); if(i>=0)selectedTourPoiIds.splice(i,1); else selectedTourPoiIds.push(id); renderTourSelection(); }
+    function renderTourSelection() {
+      tourSelectedList.replaceChildren();
+      selectedTourPoiIds.forEach((id,i)=>{ const poi=pois.find(x=>x.id===id); if(!poi)return;
+        const li=document.createElement("li"), n=document.createElement("span"); n.className="tour-number"; n.textContent=String(i+1);
+        const title=document.createElement("strong"); title.textContent=poi.title;
+        const controls=document.createElement("span"); controls.className="tour-order";
+        const up=document.createElement("button"); up.type="button"; up.textContent="↑"; up.disabled=i===0; up.addEventListener("click",()=>{[selectedTourPoiIds[i-1],selectedTourPoiIds[i]]=[selectedTourPoiIds[i],selectedTourPoiIds[i-1]];renderTourSelection();});
+        const down=document.createElement("button"); down.type="button"; down.textContent="↓"; down.disabled=i===selectedTourPoiIds.length-1; down.addEventListener("click",()=>{[selectedTourPoiIds[i+1],selectedTourPoiIds[i]]=[selectedTourPoiIds[i],selectedTourPoiIds[i+1]];renderTourSelection();});
+        const remove=document.createElement("button"); remove.type="button"; remove.textContent="Entfernen"; remove.addEventListener("click",()=>toggleTourPoi(id));
+        controls.append(up,down,remove); li.append(n,title,controls); tourSelectedList.append(li);
+      });
+      tourMessage.textContent=selectedTourPoiIds.length+" von mindestens 2 POIs ausgewählt.";
+    }
+    function clearTourMap() { activeTourRequestId++; tourLayer.clearLayers(); tourMapSummary.classList.remove("visible"); }
+    function formatDistance(m) { return m>=1000?(m/1000).toLocaleString("de-DE",{maximumFractionDigits:1})+" km":Math.round(m)+" m"; }
+    function formatDuration(s) { const m=Math.round(s/60); return m>=60?Math.floor(m/60)+" Std. "+(m%60)+" Min.":m+" Min."; }
+    async function displayTour(tour) {
+      clearTourMap(); const requestId=activeTourRequestId;
+      const stops=tour.poiIds.map(id=>pois.find(p=>p.id===id)).filter(Boolean);
+      if(stops.length<2){window.alert("Diese Tour hat nicht mehr genügend POIs.");return;}
+      const bounds=[];
+      stops.forEach((poi,i)=>{ const icon=L.divIcon({className:"",html:'<span class="tour-number">'+(i+1)+'</span>',iconSize:[34,34],iconAnchor:[17,17]});
+        L.marker([poi.lat,poi.lng],{icon}).bindPopup("<strong>"+escapeHtml((i+1)+". "+poi.title)+"</strong><br>"+escapeHtml(poi.address)).addTo(tourLayer); bounds.push([poi.lat,poi.lng]); });
+      tourMapSummary.classList.add("visible"); document.getElementById("tour-map-name").textContent=tour.name;
+      document.getElementById("tour-map-details").textContent="Berechne Route …"; map.fitBounds(bounds,{padding:[45,45]});
+      const service={foot:"routed-foot",bike:"routed-bike",car:"routed-car"}[tour.mode]; let distance=0,duration=0;
+      try {
+        for(let i=0;i<stops.length-1;i++){
+          const a=stops[i],b=stops[i+1],coords=a.lng+","+a.lat+";"+b.lng+","+b.lat;
+          const url="https://routing.openstreetmap.de/"+service+"/route/v1/driving/"+coords+"?overview=full&geometries=geojson&steps=false";
+          const response=await fetch(url); if(!response.ok)throw new Error("Der Routingdienst ist momentan nicht erreichbar.");
+          const data=await response.json(); if(requestId!==activeTourRequestId)return;
+          if(data.code!=="Ok"||!data.routes?.length)throw new Error("Für einen Tour-Abschnitt wurde keine Route gefunden.");
+          const route=data.routes[0]; distance+=route.distance; duration+=route.duration;
+          L.polyline(route.geometry.coordinates.map(p=>[p[1],p[0]]),{color:"#176b43",weight:6,opacity:.85,lineJoin:"round"}).addTo(tourLayer);
+        }
+        if(requestId!==activeTourRequestId)return;
+        document.getElementById("tour-map-details").textContent=modeLabel(tour.mode)+" · "+formatDistance(distance)+" · ca. "+formatDuration(duration);
+        const boundsGroup=L.featureGroup(tourLayer.getLayers()).getBounds(); if(boundsGroup.isValid())map.fitBounds(boundsGroup,{padding:[45,45]});
+      } catch(e) { if(requestId===activeTourRequestId)document.getElementById("tour-map-details").textContent=e.message; }
+    }
+    document.getElementById("tours-button").addEventListener("click",()=>{closeTourEditor();renderTours();toursModal.classList.add("visible");});
+    document.getElementById("close-tours").addEventListener("click",()=>{toursModal.classList.remove("visible");closeTourEditor();});
+    document.getElementById("new-tour").addEventListener("click",()=>openTourEditor());
+    document.getElementById("cancel-tour").addEventListener("click",closeTourEditor);
+    document.getElementById("hide-tour-map").addEventListener("click",clearTourMap);
+    toursModal.addEventListener("click",e=>{if(e.target===toursModal){toursModal.classList.remove("visible");closeTourEditor();}});
+    tourEditor.addEventListener("submit",async e=>{
+      e.preventDefault(); if(selectedTourPoiIds.length<2){tourMessage.textContent="Bitte wähle mindestens zwei POIs aus.";return;}
+      const payload={name:tourNameInput.value,mode:tourModeSelect.value,poiIds:selectedTourPoiIds};
+      const save=tourEditor.querySelector('button[type="submit"]');save.disabled=true;save.textContent="Speichert …";
+      try{
+        const saved=await apiRequest(editingTourId?"/api/tours/"+encodeURIComponent(editingTourId):"/api/tours",{method:editingTourId?"PUT":"POST",body:JSON.stringify(payload)});
+        if(editingTourId)tours=tours.map(x=>x.id===editingTourId?saved:x);else tours.push(saved);
+        closeTourEditor();renderTours();
+      }catch(err){tourMessage.textContent=err.message;}
+      finally{save.disabled=false;save.textContent="Tour speichern";}
+    });
+
     async function loadPois() {
       try {
         categories = await apiRequest("/api/categories");
         visibleCategoryIds = new Set(categories.map((category) => category.id));
         renderCategoryControls();
         pois = await apiRequest("/api/pois");
-        renderPois();
+        tours = await apiRequest("/api/tours");
+        renderPois(); renderTours();
       } catch (error) {
         window.alert("Die gespeicherten POIs konnten nicht geladen werden: " + error.message);
       }
