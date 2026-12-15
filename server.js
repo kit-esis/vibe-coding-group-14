@@ -3,7 +3,9 @@ require("dotenv").config();
 const express = require("express");
 const fs = require("fs/promises");
 const path = require("path");
+const os = require("os");
 const { randomUUID } = require("crypto");
+const sherpaOnnx = require("sherpa-onnx-node");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -300,6 +302,63 @@ app.post("/api/poi-story", async (req, res) => {
     }
   } finally {
     clearTimeout(timeout);
+  }
+});
+
+
+// Erzeugt die Sprachausgabe serverseitig mit der deutschen Piper-Stimme Thorsten.
+let offlineTts = null;
+function getOfflineTts() {
+  if (!offlineTts) {
+    const modelDir = "/opt/tts-models/vits-piper-de_DE-thorsten-low";
+    offlineTts = new sherpaOnnx.OfflineTts({
+      model: {
+        vits: {
+          model: path.join(modelDir, "de_DE-thorsten-low.onnx"),
+          tokens: path.join(modelDir, "tokens.txt"),
+          dataDir: path.join(modelDir, "espeak-ng-data")
+        },
+        numThreads: 2,
+        debug: false,
+        provider: "cpu"
+      },
+      maxNumSentences: 1
+    });
+  }
+  return offlineTts;
+}
+
+app.post("/api/poi-story-audio", async (req, res) => {
+  const text = typeof req.body?.text === "string" ? req.body.text.trim().slice(0, 4000) : "";
+  if (!text) return res.status(400).json({ error: "Es gibt noch keinen Text zum Vorlesen." });
+
+  let temporaryDirectory;
+  try {
+    const tts = getOfflineTts();
+    const audio = await tts.generateAsync({ text, sid: 0, speed: 1.0 });
+    if (!audio?.samples?.length) throw new Error("Die Sprachausgabe hat keine Audiodaten erzeugt.");
+
+    temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "stadtapp-tts-"));
+    const audioPath = path.join(temporaryDirectory, "geschichte.wav");
+    sherpaOnnx.writeWave(audioPath, { samples: audio.samples, sampleRate: audio.sampleRate });
+
+    res.setHeader("Content-Type", "audio/wav");
+    res.setHeader("Cache-Control", "no-store");
+    res.sendFile(audioPath, async (error) => {
+      if (temporaryDirectory) {
+        await fs.rm(temporaryDirectory, { recursive: true, force: true }).catch(() => {});
+        temporaryDirectory = null;
+      }
+      if (error && !res.headersSent) {
+        res.status(500).json({ error: "Die Audiodatei konnte nicht übertragen werden. Bitte versuche es erneut." });
+      }
+    });
+  } catch (error) {
+    console.error("Fehler bei der KI-Sprachausgabe:", error);
+    if (temporaryDirectory) await fs.rm(temporaryDirectory, { recursive: true, force: true }).catch(() => {});
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Die Geschichte konnte gerade nicht vorgelesen werden. Bitte prüfe die Serverprotokolle und versuche es erneut." });
+    }
   }
 });
 
