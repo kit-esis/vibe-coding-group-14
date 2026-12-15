@@ -11,3 +11,6 @@ data/
 # Betriebssystem-Dateien
 .DS_Store
 Thumbs.db
+
+# Lokale Umgebungsvariablen und API-Schlüssel
+.env
