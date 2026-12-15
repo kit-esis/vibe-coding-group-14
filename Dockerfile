@@ -7,7 +7,7 @@ WORKDIR /app
 
 # Native sherpa-onnx bindings need glibc; use Debian instead of Alpine.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates wget bzip2 \
+    && apt-get install -y --no-install-recommends ca-certificates wget bzip2 libgomp1 libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./
