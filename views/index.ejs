@@ -107,6 +107,20 @@
     .popup-actions { display: flex; gap: 7px; margin-top: 12px; }
     .popup-button { padding: 7px 10px; background: #edf1ee; color: #26382e; }
     .popup-button.delete { background: #fff0ee; color: #a12c20; }
+    .route-panel { position: absolute; z-index: 750; right: 16px; bottom: 24px; width: min(340px, calc(100vw - 32px)); padding: 15px; border: 1px solid #dfe7e1; border-radius: 14px; background: #fff; box-shadow: 0 5px 22px rgb(0 0 0 / 16%); display: none; }
+    .route-panel.visible { display: block; }
+    .route-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .route-panel-header h2 { margin: 0; font-size: 16px; }
+    .route-close { border: 0; border-radius: 8px; padding: 6px 9px; background: #edf1ee; cursor: pointer; font: inherit; }
+    .route-controls { display: flex; align-items: center; gap: 8px; }
+    .route-controls select { flex: 1; min-width: 0; border: 1px solid #d6dfd9; border-radius: 8px; padding: 9px; background: #fff; font: inherit; font-size: 13px; }
+    .route-status { margin: 10px 0 0; color: #64736a; font-size: 12px; line-height: 1.5; }
+    .route-summary { margin-top: 10px; font-size: 14px; font-weight: 700; }
+    .route-hide { margin-top: 10px; border: 0; border-radius: 8px; padding: 8px 11px; background: #edf1ee; color: #26382e; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+    .popup-button.route { background: #e8f3ec; color: #176b43; }
+    .search-result-row { display: flex; align-items: stretch; gap: 5px; }
+    .search-result-row .search-result { flex: 1; min-width: 0; }
+    .search-route-button { flex: 0 0 auto; align-self: center; border: 0; border-radius: 8px; padding: 8px; background: #e8f3ec; color: #176b43; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
     .leaflet-control-attribution { font-size: 10px; }
     @media (max-width: 600px) {
       .topbar { min-height: 60px; padding: 7px 12px; gap: 9px; }
@@ -146,6 +160,13 @@
   <main>
     <div id="map" role="region" aria-label="Interaktive Karte von Offenburg"></div>
     <div id="map-hint" class="map-hint" role="status">Klicke auf die Karte, um den Standort deines POI auszuwählen.</div>
+    <section id="route-panel" class="route-panel" aria-label="Routenplanung">
+      <div class="route-panel-header"><h2>Route planen</h2><button id="route-close" class="route-close" type="button" aria-label="Routenplanung schließen">✕</button></div>
+      <div class="route-controls"><select id="route-mode" aria-label="Verkehrsmittel"><option value="foot">🚶 Zu Fuß</option><option value="bike">🚲 Fahrrad</option><option value="car">🚗 Auto</option></select></div>
+      <p id="route-status" class="route-status" role="status">Standort wird ermittelt …</p>
+      <div id="route-summary" class="route-summary"></div>
+      <button id="route-hide" class="route-hide" type="button">Route ausblenden</button>
+    </section>
     <aside id="places-sidebar" class="places-sidebar" aria-label="Gespeicherte Orte">
       <div class="sidebar-heading">
         <h2>Meine Orte</h2>
@@ -222,6 +243,15 @@
     let searchTimer = null;
     let searchRequestId = 0;
     let searchMarker = null;
+    let routeTarget = null;
+    let routeStart = null;
+    let routeLine = null;
+    let routeStartMarker = null;
+    let routeRequestId = 0;
+    const routePanel = document.getElementById("route-panel");
+    const routeMode = document.getElementById("route-mode");
+    const routeStatus = document.getElementById("route-status");
+    const routeSummary = document.getElementById("route-summary");
     let categories = [];
     let visibleCategoryIds = new Set();
     let choosingLocation = false;
@@ -345,6 +375,11 @@
         map.closePopup();
         openForm({ lat: poi.lat, lng: poi.lng }, poi);
       });
+      const routeButton = document.createElement("button");
+      routeButton.type = "button";
+      routeButton.className = "popup-button route";
+      routeButton.textContent = "Route hierher";
+      routeButton.addEventListener("click", () => startRoute({ lat: poi.lat, lng: poi.lng, label: poi.title }));
       const deleteButton = document.createElement("button");
       deleteButton.type = "button";
       deleteButton.className = "popup-button delete";
@@ -360,7 +395,7 @@
           window.alert(error.message);
         }
       });
-      actions.append(editButton, deleteButton);
+      actions.append(editButton, routeButton, deleteButton);
       content.append(heading, description, categoryLine, address, author, actions);
       marker.bindPopup(content);
     }
@@ -530,7 +565,19 @@
                 .openPopup();
               searchResults.classList.remove("visible");
             });
-            searchResults.append(button);
+            const row = document.createElement("div");
+            row.className = "search-result-row";
+            row.append(button);
+            const routeButton = document.createElement("button");
+            routeButton.type = "button";
+            routeButton.className = "search-route-button";
+            routeButton.textContent = "Route hierher";
+            routeButton.addEventListener("click", () => {
+              searchResults.classList.remove("visible");
+              startRoute({ lat: Number(result.lat), lng: Number(result.lon), label: result.name || (result.display_name || "Suchergebnis").split(",")[0] });
+            });
+            row.append(routeButton);
+            searchResults.append(row);
           });
         }
         searchResults.classList.add("visible");
@@ -547,6 +594,81 @@
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       })[character]);
     }
+
+    function hideRoute() {
+      routeRequestId += 1;
+      if (routeLine) map.removeLayer(routeLine);
+      if (routeStartMarker) map.removeLayer(routeStartMarker);
+      routeLine = null;
+      routeStartMarker = null;
+      routeStart = null;
+      routeTarget = null;
+      routePanel.classList.remove("visible");
+      routeSummary.textContent = "";
+      routeStatus.textContent = "Standort wird ermittelt …";
+    }
+
+    function startRoute(target) {
+      routeTarget = target;
+      routePanel.classList.add("visible");
+      routeSummary.textContent = "";
+      routeStatus.textContent = "Dein Standort wird abgefragt. Bitte erlaube den Standortzugriff im Browser.";
+      if (!navigator.geolocation) {
+        routeStatus.textContent = "Dein Browser unterstützt leider keine Standortbestimmung. Bitte nutze einen aktuellen Browser mit Standortfreigabe.";
+        return;
+      }
+      navigator.geolocation.getCurrentPosition((position) => {
+        routeStart = { lat: position.coords.latitude, lng: position.coords.longitude };
+        if (routeStartMarker) map.removeLayer(routeStartMarker);
+        routeStartMarker = L.circleMarker([routeStart.lat, routeStart.lng], {
+          radius: 8, color: "#fff", weight: 3, fillColor: "#176baf", fillOpacity: 1
+        }).addTo(map).bindPopup("Dein Standort");
+        routeStatus.textContent = "Start: dein aktueller Standort · Ziel: " + target.label;
+        calculateRoute();
+      }, (error) => {
+        const messages = {
+          1: "Standortfreigabe wurde verweigert. Erlaube den Standortzugriff in den Browser-Einstellungen und versuche es erneut.",
+          2: "Dein Standort konnte gerade nicht ermittelt werden. Prüfe GPS bzw. deine Internetverbindung und versuche es erneut.",
+          3: "Die Standortabfrage hat zu lange gedauert. Bitte versuche es erneut."
+        };
+        routeStatus.textContent = messages[error.code] || "Dein Standort konnte nicht ermittelt werden.";
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    }
+
+    async function calculateRoute() {
+      if (!routeStart || !routeTarget) return;
+      const requestId = ++routeRequestId;
+      const mode = routeMode.value;
+      const service = { foot: "routed-foot", bike: "routed-bike", car: "routed-car" }[mode];
+      routeStatus.textContent = "Route wird mit OpenStreetMap berechnet …";
+      routeSummary.textContent = "";
+      try {
+        const coordinates = routeStart.lng + "," + routeStart.lat + ";" + routeTarget.lng + "," + routeTarget.lat;
+        const url = "https://routing.openstreetmap.de/" + service + "/route/v1/driving/" + coordinates + "?overview=full&geometries=geojson&steps=false";
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("Der Routingdienst ist momentan nicht erreichbar.");
+        const data = await response.json();
+        if (requestId !== routeRequestId) return;
+        if (data.code !== "Ok" || !data.routes || !data.routes.length) throw new Error("Für diese Strecke wurde keine Route gefunden.");
+        const route = data.routes[0];
+        if (routeLine) map.removeLayer(routeLine);
+        const latLngs = route.geometry.coordinates.map((point) => [point[1], point[0]]);
+        routeLine = L.polyline(latLngs, { color: "#176baf", weight: 6, opacity: .85, lineJoin: "round" }).addTo(map);
+        map.fitBounds(routeLine.getBounds(), { padding: [35, 35] });
+        const distance = route.distance >= 1000 ? (route.distance / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " km" : Math.round(route.distance) + " m";
+        const minutes = Math.round(route.duration / 60);
+        const duration = minutes >= 60 ? Math.floor(minutes / 60) + " Std. " + (minutes % 60) + " Min." : minutes + " Min.";
+        routeSummary.textContent = distance + " · ca. " + duration;
+        routeStatus.textContent = "Route zu „" + routeTarget.label + "“ · " + ({ foot: "Zu Fuß", bike: "Fahrrad", car: "Auto" }[mode]);
+      } catch (error) {
+        if (requestId !== routeRequestId) return;
+        routeStatus.textContent = error.message || "Die Route konnte nicht berechnet werden.";
+      }
+    }
+
+    routeMode.addEventListener("change", calculateRoute);
+    document.getElementById("route-hide").addEventListener("click", hideRoute);
+    document.getElementById("route-close").addEventListener("click", hideRoute);
 
     listButton.addEventListener("click", () => {
       const isVisible = placesSidebar.classList.toggle("visible");
