@@ -1,15 +1,131 @@
 const express = require("express");
+const fs = require("fs/promises");
+const path = require("path");
+const { randomUUID } = require("crypto");
 
 const app = express();
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = path.join(__dirname, "data");
+const DATA_FILE = path.join(DATA_DIR, "app-data.json");
+
 app.set("view engine", "ejs");
+app.use(express.json({ limit: "100kb" }));
+
+async function ensureDataFile() {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  try {
+    await fs.access(DATA_FILE);
+  } catch {
+    await fs.writeFile(DATA_FILE, JSON.stringify({ pois: [] }, null, 2), "utf8");
+  }
+}
+
+async function readData() {
+  await ensureDataFile();
+  const content = await fs.readFile(DATA_FILE, "utf8");
+  return JSON.parse(content);
+}
+
+async function writeData(data) {
+  await ensureDataFile();
+  const temporaryFile = DATA_FILE + ".tmp";
+  await fs.writeFile(temporaryFile, JSON.stringify(data, null, 2), "utf8");
+  await fs.rename(temporaryFile, DATA_FILE);
+}
+
+function validatePoi(body) {
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  const description = typeof body.description === "string" ? body.description.trim() : "";
+  const address = typeof body.address === "string" ? body.address.trim() : "";
+  const author = typeof body.author === "string" ? body.author.trim() : "";
+  const lat = Number(body.lat);
+  const lng = Number(body.lng);
+
+  if (!title || !description || !address || !author) {
+    return { error: "Bitte fülle Titel, Beschreibung, Adresse und Autor:in aus." };
+  }
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    return { error: "Die ausgewählte Kartenposition ist ungültig." };
+  }
+  return { poi: { title, description, address, author, lat, lng } };
+}
 
 app.get("/", (req, res) => {
-  res.render("index", {
-    title: "Stadtapp",
-    message: "Hello World!"
-  });
+  res.render("index", { title: "Stadtapp" });
 });
 
-app.listen(3000, "0.0.0.0", () => {
-  console.log(`Server läuft auf Port 3000`);
+app.get("/api/pois", async (req, res, next) => {
+  try {
+    const data = await readData();
+    res.json(data.pois);
+  } catch (error) {
+    next(error);
+  }
 });
+
+app.post("/api/pois", async (req, res, next) => {
+  try {
+    const validated = validatePoi(req.body);
+    if (validated.error) return res.status(400).json({ error: validated.error });
+
+    const data = await readData();
+    const poi = { id: randomUUID(), ...validated.poi };
+    data.pois.push(poi);
+    await writeData(data);
+    res.status(201).json(poi);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/pois/:id", async (req, res, next) => {
+  try {
+    const validated = validatePoi(req.body);
+    if (validated.error) return res.status(400).json({ error: validated.error });
+
+    const data = await readData();
+    const index = data.pois.findIndex((poi) => poi.id === req.params.id);
+    if (index === -1) return res.status(404).json({ error: "POI nicht gefunden." });
+
+    data.pois[index] = { id: req.params.id, ...validated.poi };
+    await writeData(data);
+    res.json(data.pois[index]);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete("/api/pois/:id", async (req, res, next) => {
+  try {
+    const data = await readData();
+    const remainingPois = data.pois.filter((poi) => poi.id !== req.params.id);
+    if (remainingPois.length === data.pois.length) {
+      return res.status(404).json({ error: "POI nicht gefunden." });
+    }
+    data.pois = remainingPois;
+    await writeData(data);
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use((error, req, res, next) => {
+  console.error(error);
+  if (req.path.startsWith("/api/")) {
+    return res.status(500).json({ error: "Ein Serverfehler ist aufgetreten." });
+  }
+  res.status(500).send("Ein Serverfehler ist aufgetreten.");
+});
+
+ensureDataFile()
+  .then(() => {
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server läuft auf Port ${PORT}`);
+    });
+  })
+  .catch((error) => {
+    console.error("Die Datendatei konnte nicht vorbereitet werden:", error);
+    process.exit(1);
+  });
