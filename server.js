@@ -225,7 +225,7 @@ app.post("/api/poi-story", async (req, res) => {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        model: "kit.glm-5.3",
+        model: "kit.glm-5.3-flash",
         stream: true,
         temperature: 0.75,
         max_tokens: 300,
