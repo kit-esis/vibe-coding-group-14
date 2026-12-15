@@ -4,55 +4,88 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title><%= title %></title>
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-    crossorigin=""
-  >
+  <title><%= title %> – Offenburg</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <style>
     * { box-sizing: border-box; }
     html, body { width: 100%; height: 100%; margin: 0; }
     body {
-      display: flex;
-      flex-direction: column;
-      min-height: 100vh;
-      min-height: 100dvh;
+      display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: #17211d;
-      background: #f5f7f5;
+      color: #17211d; background: #f5f7f5;
     }
     .topbar {
-      z-index: 1000;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      min-height: 64px;
-      padding: 0 22px;
-      background: #fff;
-      border-bottom: 1px solid #e6ebe7;
-      box-shadow: 0 2px 10px rgb(20 40 30 / 5%);
+      z-index: 1000; display: flex; align-items: center; gap: 12px;
+      min-height: 68px; padding: 8px 22px; background: #fff;
+      border-bottom: 1px solid #e6ebe7; box-shadow: 0 2px 10px rgb(20 40 30 / 5%);
     }
     .brand-icon {
-      display: grid;
-      width: 38px;
-      height: 38px;
-      place-items: center;
-      border-radius: 12px;
-      background: #e8f3ec;
-      font-size: 21px;
+      display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center;
+      border-radius: 12px; background: #e8f3ec; font-size: 21px;
     }
     .brand-name { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.3px; }
     .brand-subtitle { margin: 2px 0 0; color: #718078; font-size: 12px; }
-    main { flex: 1; min-height: 0; }
+    .topbar-spacer { flex: 1; }
+    .primary-button {
+      border: 0; border-radius: 10px; padding: 11px 16px; background: #176b43;
+      color: white; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer;
+      box-shadow: 0 2px 5px rgb(23 107 67 / 18%);
+    }
+    .primary-button:hover { background: #105735; }
+    .primary-button:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 3px solid #8ac9a7; outline-offset: 2px;
+    }
+    .primary-button.is-active { background: #9a5a14; }
+    main { flex: 1; min-height: 0; position: relative; }
     #map { width: 100%; height: 100%; min-height: 280px; background: #e9eee9; }
+    .map-hint {
+      position: absolute; z-index: 700; top: 14px; left: 50%; transform: translateX(-50%);
+      display: none; max-width: calc(100% - 28px); padding: 10px 15px; border-radius: 10px;
+      background: #173d2b; color: #fff; font-size: 13px; text-align: center;
+      box-shadow: 0 3px 14px rgb(0 0 0 / 18%);
+    }
+    .map-hint.visible { display: block; }
+    .modal-backdrop {
+      position: fixed; z-index: 2000; inset: 0; display: none; align-items: center;
+      justify-content: center; padding: 18px; background: rgb(12 25 18 / 48%);
+    }
+    .modal-backdrop.visible { display: flex; }
+    .poi-dialog {
+      width: min(100%, 480px); max-height: min(90vh, 760px); overflow-y: auto;
+      padding: 24px; border-radius: 18px; background: #fff;
+      box-shadow: 0 18px 60px rgb(0 0 0 / 22%);
+    }
+    .dialog-heading { margin: 0 0 5px; font-size: 21px; }
+    .dialog-intro { margin: 0 0 20px; color: #718078; font-size: 13px; line-height: 1.5; }
+    .form-field { display: block; margin: 0 0 14px; }
+    .form-field span { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 650; }
+    .form-field input, .form-field textarea {
+      width: 100%; border: 1px solid #d6dfd9; border-radius: 9px; padding: 10px 11px;
+      color: #17211d; background: #fff; font: inherit; font-size: 14px;
+    }
+    .form-field textarea { min-height: 86px; resize: vertical; }
+    .form-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
+    .secondary-button, .save-button, .popup-button {
+      border: 0; border-radius: 9px; padding: 10px 14px; font: inherit;
+      font-size: 13px; font-weight: 650; cursor: pointer;
+    }
+    .secondary-button { background: #edf1ee; color: #34443b; }
+    .save-button { background: #176b43; color: #fff; }
+    .popup-title { margin: 0 0 7px; color: #17211d; font-size: 16px; }
+    .popup-description { margin: 0 0 8px; color: #35443c; white-space: pre-wrap; }
+    .popup-meta { margin: 4px 0; color: #68776e; font-size: 12px; }
+    .popup-actions { display: flex; gap: 7px; margin-top: 12px; }
+    .popup-button { padding: 7px 10px; background: #edf1ee; color: #26382e; }
+    .popup-button.delete { background: #fff0ee; color: #a12c20; }
     .leaflet-control-attribution { font-size: 10px; }
     @media (max-width: 600px) {
-      .topbar { min-height: 58px; padding: 0 16px; }
-      .brand-icon { width: 34px; height: 34px; }
-      .brand-name { font-size: 17px; }
-      .brand-subtitle { font-size: 11px; }
+      .topbar { min-height: 60px; padding: 7px 12px; gap: 9px; }
+      .brand-icon { flex-basis: 34px; width: 34px; height: 34px; }
+      .brand-name { font-size: 16px; }
+      .brand-subtitle { font-size: 10px; }
+      .primary-button { padding: 10px 11px; font-size: 12px; }
+      .poi-dialog { padding: 20px; }
     }
   </style>
 </head>
@@ -63,22 +96,47 @@
       <h1 class="brand-name">Offenburg</h1>
       <p class="brand-subtitle">Deine Stadt auf einen Blick</p>
     </div>
+    <div class="topbar-spacer"></div>
+    <button id="new-poi-button" class="primary-button" type="button">＋ Neuer POI</button>
   </header>
 
   <main>
     <div id="map" role="region" aria-label="Interaktive Karte von Offenburg"></div>
+    <div id="map-hint" class="map-hint" role="status">Klicke auf die Karte, um den Standort deines POI auszuwählen.</div>
   </main>
 
-  <script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-    crossorigin=""
-  ></script>
+  <div id="poi-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <form id="poi-form" class="poi-dialog">
+      <h2 id="dialog-title" class="dialog-heading">Neuen POI anlegen</h2>
+      <p class="dialog-intro">Ergänze die Informationen zu diesem interessanten Ort.</p>
+      <label class="form-field">
+        <span>Titel</span>
+        <input id="poi-title" name="title" maxlength="100" required placeholder="z. B. Bürgerpark">
+      </label>
+      <label class="form-field">
+        <span>Beschreibung</span>
+        <textarea id="poi-description" name="description" maxlength="1000" required placeholder="Was ist an diesem Ort interessant?"></textarea>
+      </label>
+      <label class="form-field">
+        <span>Adresse</span>
+        <input id="poi-address" name="address" maxlength="250" required placeholder="Adresse wird ermittelt …">
+      </label>
+      <label class="form-field">
+        <span>Autor:in</span>
+        <input id="poi-author" name="author" maxlength="80" required placeholder="Dein Name">
+      </label>
+      <div class="form-actions">
+        <button id="cancel-poi" class="secondary-button" type="button">Abbrechen</button>
+        <button class="save-button" type="submit">POI speichern</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script>
-    // Startansicht auf das Zentrum von Offenburg setzen.
     const offenburg = [48.4730, 7.9440];
     const map = L.map("map").setView(offenburg, 14);
-
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'
@@ -88,6 +146,195 @@
       .addTo(map)
       .bindPopup("<strong>Willkommen in Offenburg!</strong><br>Hier beginnt deine StadtApp.")
       .openPopup();
+
+    const poiLayer = L.layerGroup().addTo(map);
+    const newPoiButton = document.getElementById("new-poi-button");
+    const mapHint = document.getElementById("map-hint");
+    const modal = document.getElementById("poi-modal");
+    const form = document.getElementById("poi-form");
+    const titleInput = document.getElementById("poi-title");
+    const descriptionInput = document.getElementById("poi-description");
+    const addressInput = document.getElementById("poi-address");
+    const authorInput = document.getElementById("poi-author");
+    let choosingLocation = false;
+    let selectedPosition = null;
+    let editingPoiId = null;
+    let pois = [];
+
+    async function apiRequest(url, options = {}) {
+      const response = await fetch(url, {
+        ...options,
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+      });
+      const result = response.status === 204 ? null : await response.json();
+      if (!response.ok) throw new Error(result?.error || "Die Anfrage ist fehlgeschlagen.");
+      return result;
+    }
+
+    function setChoosingLocation(active) {
+      choosingLocation = active;
+      newPoiButton.classList.toggle("is-active", active);
+      newPoiButton.textContent = active ? "Auswahl abbrechen" : "＋ Neuer POI";
+      mapHint.classList.toggle("visible", active);
+      map.getContainer().style.cursor = active ? "crosshair" : "";
+    }
+
+    function openForm(position, poi = null, address = "") {
+      selectedPosition = position;
+      editingPoiId = poi ? poi.id : null;
+      document.getElementById("dialog-title").textContent = poi ? "POI bearbeiten" : "Neuen POI anlegen";
+      titleInput.value = poi?.title || "";
+      descriptionInput.value = poi?.description || "";
+      addressInput.value = poi?.address || address || "";
+      authorInput.value = poi?.author || "";
+      modal.classList.add("visible");
+      setTimeout(() => titleInput.focus(), 0);
+    }
+
+    function closeForm() {
+      modal.classList.remove("visible");
+      editingPoiId = null;
+      selectedPosition = null;
+    }
+
+    async function findAddress(lat, lng) {
+      addressInput.value = "Adresse wird ermittelt …";
+      try {
+        const params = new URLSearchParams({
+          format: "jsonv2",
+          lat: String(lat),
+          lon: String(lng),
+          zoom: "18",
+          addressdetails: "1"
+        });
+        const response = await fetch("https://nominatim.openstreetmap.org/reverse?" + params);
+        if (!response.ok) throw new Error("Adresssuche nicht verfügbar");
+        const result = await response.json();
+        addressInput.value = result.display_name || lat.toFixed(5) + ", " + lng.toFixed(5);
+      } catch (error) {
+        addressInput.value = lat.toFixed(5) + ", " + lng.toFixed(5);
+        console.warn("Adresse konnte nicht automatisch ermittelt werden:", error);
+      }
+    }
+
+    function showPoiPopup(poi, marker) {
+      const content = document.createElement("div");
+      const heading = document.createElement("h3");
+      heading.className = "popup-title";
+      heading.textContent = poi.title;
+      const description = document.createElement("p");
+      description.className = "popup-description";
+      description.textContent = poi.description;
+      const address = document.createElement("p");
+      address.className = "popup-meta";
+      address.textContent = "📍 " + poi.address;
+      const author = document.createElement("p");
+      author.className = "popup-meta";
+      author.textContent = "Erstellt von: " + poi.author;
+      const actions = document.createElement("div");
+      actions.className = "popup-actions";
+      const editButton = document.createElement("button");
+      editButton.type = "button";
+      editButton.className = "popup-button";
+      editButton.textContent = "Bearbeiten";
+      editButton.addEventListener("click", () => {
+        map.closePopup();
+        openForm({ lat: poi.lat, lng: poi.lng }, poi);
+      });
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "popup-button delete";
+      deleteButton.textContent = "Löschen";
+      deleteButton.addEventListener("click", async () => {
+        if (!window.confirm('Möchtest du den POI "' + poi.title + '" wirklich löschen?')) return;
+        try {
+          await apiRequest("/api/pois/" + encodeURIComponent(poi.id), { method: "DELETE" });
+          pois = pois.filter((item) => item.id !== poi.id);
+          renderPois();
+          map.closePopup();
+        } catch (error) {
+          window.alert(error.message);
+        }
+      });
+      actions.append(editButton, deleteButton);
+      content.append(heading, description, address, author, actions);
+      marker.bindPopup(content);
+    }
+
+    function renderPois() {
+      poiLayer.clearLayers();
+      pois.forEach((poi) => {
+        const marker = L.marker([poi.lat, poi.lng]).addTo(poiLayer);
+        showPoiPopup(poi, marker);
+      });
+    }
+
+    newPoiButton.addEventListener("click", () => {
+      if (choosingLocation) {
+        setChoosingLocation(false);
+      } else {
+        closeForm();
+        setChoosingLocation(true);
+      }
+    });
+
+    map.on("click", async (event) => {
+      if (!choosingLocation) return;
+      setChoosingLocation(false);
+      const position = { lat: event.latlng.lat, lng: event.latlng.lng };
+      openForm(position);
+      await findAddress(position.lat, position.lng);
+    });
+
+    document.getElementById("cancel-poi").addEventListener("click", closeForm);
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal) closeForm();
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!selectedPosition) return;
+      const payload = {
+        title: titleInput.value,
+        description: descriptionInput.value,
+        address: addressInput.value,
+        author: authorInput.value,
+        lat: selectedPosition.lat,
+        lng: selectedPosition.lng
+      };
+      const submitButton = form.querySelector('button[type="submit"]');
+      submitButton.disabled = true;
+      submitButton.textContent = "Speichert …";
+      try {
+        const savedPoi = await apiRequest(
+          editingPoiId ? "/api/pois/" + encodeURIComponent(editingPoiId) : "/api/pois",
+          { method: editingPoiId ? "PUT" : "POST", body: JSON.stringify(payload) }
+        );
+        if (editingPoiId) {
+          pois = pois.map((poi) => poi.id === editingPoiId ? savedPoi : poi);
+        } else {
+          pois.push(savedPoi);
+        }
+        renderPois();
+        closeForm();
+      } catch (error) {
+        window.alert(error.message);
+      } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = "POI speichern";
+      }
+    });
+
+    async function loadPois() {
+      try {
+        pois = await apiRequest("/api/pois");
+        renderPois();
+      } catch (error) {
+        window.alert("Die gespeicherten POIs konnten nicht geladen werden: " + error.message);
+      }
+    }
+
+    loadPois();
   </script>
 </body>
 </html>
