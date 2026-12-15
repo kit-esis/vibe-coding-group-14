@@ -124,6 +124,14 @@
     .search-result-row .search-result { flex: 1; min-width: 0; }
     .search-route-button { flex: 0 0 auto; align-self: center; border: 0; border-radius: 8px; padding: 8px; background: #e8f3ec; color: #176b43; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
     
+
+    /* Beim Auswählen bleibt nur das Tourformular klickbar; die Karte darunter bleibt bedienbar. */
+    .modal-backdrop.tour-selecting { background:transparent; pointer-events:none; align-items:flex-start; justify-content:flex-end; padding:88px 16px 16px; }
+    .modal-backdrop.tour-selecting .tour-dialog { width:min(420px,calc(100vw - 24px)); max-height:none; overflow:visible; padding:0; background:transparent; box-shadow:none; pointer-events:none; }
+    .modal-backdrop.tour-selecting .tour-dialog > .sidebar-heading,
+    .modal-backdrop.tour-selecting #tour-list,
+    .modal-backdrop.tour-selecting #new-tour { display:none; }
+    .modal-backdrop.tour-selecting .tour-editor { pointer-events:auto; max-height:calc(100vh - 110px); overflow-y:auto; margin:0; padding:17px; border:1px solid #dfe7e1; border-radius:14px; background:#fff; box-shadow:0 8px 28px rgb(0 0 0 / 20%); }
     .tour-dialog { width:min(100%,720px); max-height:min(90vh,820px); overflow-y:auto; padding:24px; border-radius:18px; background:#fff; box-shadow:0 18px 60px rgb(0 0 0 / 22%); }
     .tour-list { display:grid; gap:9px; margin:14px 0; }
     .tour-row { display:flex; align-items:center; gap:8px; padding:11px; border:1px solid #e1e8e3; border-radius:10px; }
@@ -870,11 +878,11 @@
       editingTourId=tour?tour.id:null; selectedTourPoiIds=tour?[...tour.poiIds]:[];
       document.getElementById("tour-editor-title").textContent=tour?"Tour bearbeiten":"Neue Tour erstellen";
       tourNameInput.value=tour?.name||""; tourModeSelect.value=tour?.mode||"foot"; tourMessage.textContent="";
-      tourEditor.classList.add("visible"); tourSelectionActive=true;
+      tourEditor.classList.add("visible"); toursModal.classList.add("visible", "tour-selecting"); tourSelectionActive=true;
       visibleCategoryIds=new Set(categories.map(x=>x.id)); renderCategoryControls(); renderPois(); renderTourSelection();
       tourMessage.textContent="Wähle jetzt die POIs direkt auf der Karte aus.";
     }
-    function closeTourEditor() { tourEditor.classList.remove("visible"); tourSelectionActive=false; editingTourId=null; selectedTourPoiIds=[]; renderPois(); }
+    function closeTourEditor() { tourEditor.classList.remove("visible"); toursModal.classList.remove("tour-selecting"); tourSelectionActive=false; editingTourId=null; selectedTourPoiIds=[]; renderPois(); }
     function toggleTourPoi(id) { if(!tourSelectionActive)return; const i=selectedTourPoiIds.indexOf(id); if(i>=0)selectedTourPoiIds.splice(i,1); else selectedTourPoiIds.push(id); renderTourSelection(); }
     function renderTourSelection() {
       tourSelectedList.replaceChildren();
