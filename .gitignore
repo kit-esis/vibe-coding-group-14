@@ -1,0 +1,13 @@
+
+# IntelliJ
+.idea/
+
+# Node.js
+node_modules/
+
+# Lokale POI-Daten
+data/
+
+# Betriebssystem-Dateien
+.DS_Store
+Thumbs.db
