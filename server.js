@@ -194,6 +194,113 @@ app.delete("/api/tours/:id", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+
+app.post("/api/poi-story", async (req, res) => {
+  const apiKey = process.env.KI_API_KEY;
+  if (!apiKey) {
+    return res.status(503).json({ error: "Der KI-Reiseführer ist noch nicht eingerichtet. Bitte hinterlege den GitHub-Secret KI_API_KEY und starte den Server erneut." });
+  }
+
+  const body = req.body || {};
+  const title = typeof body.title === "string" ? body.title.trim().slice(0, 100) : "";
+  const description = typeof body.description === "string" ? body.description.trim().slice(0, 1000) : "";
+  const category = typeof body.category === "string" ? body.category.trim().slice(0, 80) : "";
+  const address = typeof body.address === "string" ? body.address.trim().slice(0, 250) : "";
+  const city = "Offenburg";
+
+  if (!title || !description || !category || !address) {
+    return res.status(400).json({ error: "Für die Geschichte fehlen POI-Informationen. Bitte prüfe Titel, Beschreibung, Kategorie und Adresse." });
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 90000);
+  try {
+    const upstream = await fetch("https://ki-toolbox.scc.kit.edu/api/v1/chat/completions", {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Authorization": "Bearer " + apiKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: "kit.glm-5.3",
+        stream: true,
+        temperature: 0.75,
+        max_tokens: 300,
+        messages: [
+          {
+            role: "system",
+            content: "Du bist eine unterhaltsame, freundliche Stadtführerin für Offenburg. Erzähle auf Deutsch eine kurze, lebendige Geschichte mit etwa 100 bis 140 Wörtern über den genannten Ort. Nutze Titel, Beschreibung, Kategorie, Adresse und Stadt als Grundlage. Erfinde keine überprüfbaren historischen Fakten, Jahreszahlen oder Ereignisse, die nicht in den Angaben stehen. Du darfst eine kleine atmosphärische Szene oder eine charmante Vorstellung einbauen, aber kennzeichne sie als erzählerische Ausschmückung. Beginne direkt mit der Geschichte."
+          },
+          {
+            role: "user",
+            content: "Erzähle eine kurze Geschichte über diesen POI:\nTitel: " + title +
+              "\nBeschreibung: " + description +
+              "\nKategorie: " + category +
+              "\nAdresse: " + address +
+              "\nStadt: " + city
+          }
+        ]
+      })
+    });
+
+    if (!upstream.ok) {
+      const details = await upstream.text().catch(() => "");
+      console.error("KI-Toolbox antwortete mit Status", upstream.status, details.slice(0, 500));
+      return res.status(502).json({ error: "Die KI konnte gerade keine Geschichte erstellen. Bitte versuche es später erneut." });
+    }
+    if (!upstream.body) {
+      return res.status(502).json({ error: "Die KI hat leider keinen Text zurückgegeben. Bitte versuche es erneut." });
+    }
+
+    res.status(200);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (typeof res.flushHeaders === "function") res.flushHeaders();
+
+    const reader = upstream.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finished = false;
+    while (!finished) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (payload === "[DONE]") { finished = true; break; }
+        try {
+          const event = JSON.parse(payload);
+          const content = event.choices?.[0]?.delta?.content;
+          if (typeof content === "string" && content) res.write(content);
+          else if (Array.isArray(content)) {
+            for (const part of content) if (part.type === "text" && part.text) res.write(part.text);
+          }
+        } catch (error) {
+          // Unvollständige oder nicht-textuelle Streaming-Ereignisse werden ignoriert.
+        }
+      }
+    }
+    if (!res.writableEnded) res.end();
+  } catch (error) {
+    console.error("Fehler beim KI-Reiseführer:", error);
+    if (!res.headersSent) {
+      res.status(502).json({ error: error.name === "AbortError"
+        ? "Die KI-Anfrage hat zu lange gedauert. Bitte versuche es erneut."
+        : "Der KI-Dienst ist momentan nicht erreichbar. Bitte versuche es später erneut." });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
 app.use((error, req, res, next) => {
   console.error(error);
   if (req.path.startsWith("/api/")) {
