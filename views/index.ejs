@@ -169,6 +169,9 @@
     .story-content { overflow-y:auto; padding:15px; color:#35443c; font-size:14px; line-height:1.7; white-space:pre-wrap; }
     .story-content:empty::before { content:"Die Geschichte erscheint hier …"; color:#718078; }
     .story-content.loading::after { content:""; display:inline-block; width:6px; height:14px; margin-left:3px; vertical-align:-2px; background:#176b43; animation:story-cursor .8s steps(2,end) infinite; }
+    .story-audio-controls { display:flex; flex-wrap:wrap; gap:7px; padding:0 15px 8px; }
+    .story-audio-controls button { padding:8px 11px; }
+    .story-audio-status { min-height:16px; margin:0; padding:0 15px 12px; color:#718078; font-size:11px; }
     @keyframes story-cursor { 50% { opacity:0; } }
     .popup-button.story { background:#fff3dc; color:#85520d; }
   </style>
@@ -211,6 +214,12 @@
     <section id="story-panel" class="story-panel" aria-label="KI-Reiseführer" aria-live="polite">
       <div class="story-header"><h2 id="story-title">✨ Geschichte erzählen</h2><button id="story-close" class="story-close" type="button" aria-label="Geschichte schließen">✕</button></div>
       <div id="story-content" class="story-content"></div>
+      <div class="story-audio-controls">
+        <button id="story-read" class="save-button" type="button" disabled>🔊 Vorlesen</button>
+        <button id="story-pause" class="secondary-button" type="button" disabled>⏸ Pause</button>
+        <button id="story-stop" class="secondary-button" type="button" disabled>⏹ Stoppen</button>
+      </div>
+      <p id="story-audio-status" class="story-audio-status" role="status"></p>
     </section>
     <aside id="places-sidebar" class="places-sidebar" aria-label="Gespeicherte Orte">
       <div class="sidebar-heading">
@@ -318,6 +327,13 @@
     const storyContent = document.getElementById("story-content");
     let storyRequestId = 0;
     let storyAbortController = null;
+    let storyAudio = null;
+    let storyAudioUrl = null;
+    let storyAudioRequestController = null;
+    const storyReadButton = document.getElementById("story-read");
+    const storyPauseButton = document.getElementById("story-pause");
+    const storyStopButton = document.getElementById("story-stop");
+    const storyAudioStatus = document.getElementById("story-audio-status");
     let categories = [];
     let visibleCategoryIds = new Set();
     let choosingLocation = false;
@@ -701,7 +717,88 @@
     }
 
 
+    function stopStoryAudio() {
+      if (storyAudioRequestController) storyAudioRequestController.abort();
+      storyAudioRequestController = null;
+      if (storyAudio) {
+        storyAudio.pause();
+        storyAudio.removeAttribute("src");
+        storyAudio.load();
+        storyAudio = null;
+      }
+      if (storyAudioUrl) URL.revokeObjectURL(storyAudioUrl);
+      storyAudioUrl = null;
+      storyReadButton.disabled = !storyContent.textContent.trim() || storyContent.classList.contains("loading");
+      storyPauseButton.disabled = true;
+      storyPauseButton.textContent = "⏸ Pause";
+      storyStopButton.disabled = true;
+      storyAudioStatus.textContent = "";
+    }
+
+    async function readStoryAloud() {
+      const text = storyContent.textContent.trim();
+      if (!text || storyContent.classList.contains("loading")) return;
+      stopStoryAudio();
+      storyReadButton.disabled = true;
+      storyAudioStatus.textContent = "Die Stimme Thorsten wird erzeugt …";
+      storyAudioRequestController = new AbortController();
+      try {
+        const response = await fetch("/api/poi-story-audio", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: storyAudioRequestController.signal,
+          body: JSON.stringify({ text })
+        });
+        if (!response.ok) {
+          let message = "Die Sprachausgabe ist momentan nicht verfügbar.";
+          try { const result = await response.json(); if (result.error) message = result.error; } catch (error) {}
+          throw new Error(message);
+        }
+        const audioBlob = await response.blob();
+        if (storyAudioRequestController.signal.aborted) return;
+        storyAudioUrl = URL.createObjectURL(audioBlob);
+        storyAudio = new Audio(storyAudioUrl);
+        storyAudio.addEventListener("ended", () => {
+          stopStoryAudio();
+          storyAudioStatus.textContent = "Vorlesen beendet.";
+        }, { once: true });
+        storyAudio.addEventListener("error", () => {
+          stopStoryAudio();
+          storyAudioStatus.textContent = "Die Audiodatei konnte im Browser nicht abgespielt werden.";
+        }, { once: true });
+        storyPauseButton.disabled = false;
+        storyStopButton.disabled = false;
+        storyAudioStatus.textContent = "Wird mit der deutschen Stimme Thorsten vorgelesen.";
+        await storyAudio.play();
+      } catch (error) {
+        if (error.name !== "AbortError") storyAudioStatus.textContent = error.message || "Die Sprachausgabe ist fehlgeschlagen.";
+      } finally {
+        storyAudioRequestController = null;
+        storyReadButton.disabled = false;
+      }
+    }
+
+    storyReadButton.addEventListener("click", readStoryAloud);
+    storyPauseButton.addEventListener("click", () => {
+      if (!storyAudio) return;
+      if (storyAudio.paused) {
+        storyAudio.play().then(() => {
+          storyPauseButton.textContent = "⏸ Pause";
+          storyAudioStatus.textContent = "Wird vorgelesen …";
+        }).catch(() => { storyAudioStatus.textContent = "Die Wiedergabe konnte nicht fortgesetzt werden."; });
+      } else {
+        storyAudio.pause();
+        storyPauseButton.textContent = "▶ Fortsetzen";
+        storyAudioStatus.textContent = "Vorlesen pausiert.";
+      }
+    });
+    storyStopButton.addEventListener("click", () => {
+      stopStoryAudio();
+      storyAudioStatus.textContent = "Vorlesen gestoppt.";
+    });
+
     async function tellPoiStory(poi) {
+      stopStoryAudio();
       storyRequestId += 1;
       const requestId = storyRequestId;
       if (storyAbortController) storyAbortController.abort();
@@ -741,9 +838,11 @@
         }
         storyContent.textContent += decoder.decode();
         if (!storyContent.textContent.trim()) throw new Error("Die KI hat leider keine Geschichte zurückgegeben. Bitte versuche es erneut.");
+        storyReadButton.disabled = false;
       } catch (error) {
         if (error.name === "AbortError" || requestId !== storyRequestId) return;
         storyContent.textContent = error.message || "Die Geschichte konnte gerade nicht geladen werden. Bitte versuche es erneut.";
+        storyReadButton.disabled = true;
       } finally {
         if (requestId === storyRequestId) storyContent.classList.remove("loading");
       }
@@ -752,6 +851,7 @@
     document.getElementById("story-close").addEventListener("click", () => {
       storyRequestId += 1;
       if (storyAbortController) storyAbortController.abort();
+      stopStoryAudio();
       storyPanel.classList.remove("visible");
       storyContent.classList.remove("loading");
     });
