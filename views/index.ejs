@@ -444,7 +444,7 @@
       marker.bindPopup(content);
       marker.on("click", (event) => {
         if (!tourSelectionActive) return;
-        L.DomEvent.stopPropagation(event);
+        L.DomEvent.stopPropagation(event.originalEvent);
         toggleTourPoi(poi.id);
         marker.closePopup();
       });
@@ -914,6 +914,7 @@
         }
         if(requestId!==activeTourRequestId)return;
         document.getElementById("tour-map-details").textContent=modeLabel(tour.mode)+" · "+formatDistance(distance)+" · ca. "+formatDuration(duration);
+        tourLayer.eachLayer((layer) => { if (layer instanceof L.Marker) layer.setZIndexOffset(1000); });
         const boundsGroup=L.featureGroup(tourLayer.getLayers()).getBounds(); if(boundsGroup.isValid())map.fitBounds(boundsGroup,{padding:[45,45]});
       } catch(e) { if(requestId===activeTourRequestId)document.getElementById("tour-map-details").textContent=e.message; }
     }
