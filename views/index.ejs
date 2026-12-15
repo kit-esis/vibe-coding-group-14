@@ -27,6 +27,28 @@
     .brand-name { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.3px; }
     .brand-subtitle { margin: 2px 0 0; color: #718078; font-size: 12px; }
     .topbar-spacer { flex: 1; }
+    .search-wrap { position: relative; width: min(330px, 30vw); }
+    #place-search { width: 100%; border: 1px solid #d6dfd9; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; background: #fff; }
+    .search-results { position: absolute; z-index: 1500; top: calc(100% + 7px); left: 0; width: min(390px, calc(100vw - 24px)); max-height: min(65vh, 480px); overflow-y: auto; display: none; padding: 10px; border: 1px solid #e1e8e3; border-radius: 12px; background: #fff; box-shadow: 0 8px 25px rgb(0 0 0 / 14%); }
+    .search-results.visible { display: block; }
+    .search-group-title { margin: 8px 7px 5px; color: #64736a; font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
+    .search-result { display: block; width: 100%; padding: 9px 8px; border: 0; border-radius: 8px; background: #fff; color: #17211d; text-align: left; cursor: pointer; font: inherit; }
+    .search-result:hover { background: #f0f5f1; }
+    .search-result strong { display: block; font-size: 13px; }
+    .search-result small { display: block; margin-top: 3px; color: #718078; font-size: 11px; line-height: 1.4; }
+    .search-empty { padding: 10px 8px; color: #718078; font-size: 12px; }
+    .list-button { border: 1px solid #d6dfd9; border-radius: 10px; padding: 10px 13px; background: #fff; color: #26382e; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+    .places-sidebar { position: absolute; z-index: 800; top: 0; bottom: 0; left: 0; width: min(350px, 88vw); display: flex; flex-direction: column; background: #fff; box-shadow: 5px 0 22px rgb(0 0 0 / 13%); transform: translateX(-105%); transition: transform .2s ease; }
+    .places-sidebar.visible { transform: translateX(0); }
+    .sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 17px 18px; border-bottom: 1px solid #e6ebe7; }
+    .sidebar-heading h2 { margin: 0; font-size: 17px; }
+    .sidebar-close { border: 0; border-radius: 8px; padding: 7px 10px; background: #edf1ee; cursor: pointer; font: inherit; }
+    .places-list { overflow-y: auto; padding: 8px 10px 16px; }
+    .place-list-item { display: block; width: 100%; padding: 11px 10px; border: 0; border-bottom: 1px solid #edf1ee; background: #fff; color: #17211d; text-align: left; cursor: pointer; font: inherit; }
+    .place-list-item:hover { background: #f3f7f4; }
+    .place-list-item strong { display: block; margin-bottom: 4px; font-size: 13px; }
+    .place-list-item small { display: block; margin-top: 3px; color: #718078; font-size: 11px; line-height: 1.4; }
+    .sidebar-empty { padding: 15px 10px; color: #718078; font-size: 13px; }
     .primary-button {
       border: 0; border-radius: 10px; padding: 11px 16px; background: #176b43;
       color: white; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer;
@@ -92,6 +114,10 @@
       .brand-name { font-size: 16px; }
       .brand-subtitle { font-size: 10px; }
       .primary-button { padding: 10px 11px; font-size: 12px; }
+      .search-wrap { order: 5; width: 100%; flex: 1 0 100%; }
+      .topbar { flex-wrap: wrap; }
+      .search-results { width: 100%; }
+      .list-button, .filter-button { padding: 9px 10px; font-size: 12px; }
       .poi-dialog { padding: 20px; }
     }
   </style>
@@ -104,6 +130,11 @@
       <p class="brand-subtitle">Deine Stadt auf einen Blick</p>
     </div>
     <div class="topbar-spacer"></div>
+    <div class="search-wrap">
+      <input id="place-search" type="search" autocomplete="off" placeholder="🔎 POIs, Adressen und Orte suchen …" aria-label="POIs, Adressen und Orte suchen">
+      <div id="search-results" class="search-results" role="listbox" aria-label="Suchergebnisse"></div>
+    </div>
+    <button id="list-button" class="list-button" type="button" aria-expanded="false">☰ Orte</button>
     <button id="filter-button" class="filter-button" type="button" aria-expanded="false">☷ Filter</button>
     <button id="new-poi-button" class="primary-button" type="button">＋ Neuer POI</button>
     <div id="filter-panel" class="filter-panel" aria-label="Kategorien filtern">
@@ -115,6 +146,13 @@
   <main>
     <div id="map" role="region" aria-label="Interaktive Karte von Offenburg"></div>
     <div id="map-hint" class="map-hint" role="status">Klicke auf die Karte, um den Standort deines POI auszuwählen.</div>
+    <aside id="places-sidebar" class="places-sidebar" aria-label="Gespeicherte Orte">
+      <div class="sidebar-heading">
+        <h2>Meine Orte</h2>
+        <button id="close-list" class="sidebar-close" type="button" aria-label="Liste schließen">✕</button>
+      </div>
+      <div id="places-list" class="places-list"></div>
+    </aside>
   </main>
 
   <div id="poi-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
@@ -176,12 +214,21 @@
     const filterButton = document.getElementById("filter-button");
     const filterPanel = document.getElementById("filter-panel");
     const filterOptions = document.getElementById("filter-options");
+    const listButton = document.getElementById("list-button");
+    const placesSidebar = document.getElementById("places-sidebar");
+    const placesList = document.getElementById("places-list");
+    const searchInput = document.getElementById("place-search");
+    const searchResults = document.getElementById("search-results");
+    let searchTimer = null;
+    let searchRequestId = 0;
+    let searchMarker = null;
     let categories = [];
     let visibleCategoryIds = new Set();
     let choosingLocation = false;
     let selectedPosition = null;
     let editingPoiId = null;
     let pois = [];
+    const poiMarkers = new Map();
 
     async function apiRequest(url, options = {}) {
       const response = await fetch(url, {
@@ -320,6 +367,7 @@
 
     function renderPois() {
       poiLayer.clearLayers();
+      poiMarkers.clear();
       pois.filter((poi) => visibleCategoryIds.has(poi.categoryId || "sehenswuerdigkeit")).forEach((poi) => {
         const category = getCategory(poi.categoryId || "sehenswuerdigkeit");
         const markerIcon = L.divIcon({
@@ -330,9 +378,203 @@
           popupAnchor: [0, -13]
         });
         const marker = L.marker([poi.lat, poi.lng], { icon: markerIcon }).addTo(poiLayer);
+        poiMarkers.set(poi.id, marker);
         showPoiPopup(poi, marker);
       });
+      renderPlacesList();
+      renderPoiSearchResults(searchInput.value.trim());
     }
+
+    function focusPoi(poi) {
+      if (!visibleCategoryIds.has(poi.categoryId || "sehenswuerdigkeit")) {
+        visibleCategoryIds.add(poi.categoryId || "sehenswuerdigkeit");
+        renderCategoryControls();
+        renderPois();
+      }
+      const marker = poiMarkers.get(poi.id);
+      map.setView([poi.lat, poi.lng], Math.max(map.getZoom(), 17));
+      if (marker) marker.openPopup();
+      placesSidebar.classList.remove("visible");
+      listButton.setAttribute("aria-expanded", "false");
+      searchResults.classList.remove("visible");
+    }
+
+    function renderPlacesList() {
+      placesList.replaceChildren();
+      if (pois.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "sidebar-empty";
+        empty.textContent = "Noch keine Orte gespeichert. Lege über „Neuer POI“ deinen ersten Ort an.";
+        placesList.append(empty);
+        return;
+      }
+      [...pois].sort((a, b) => a.title.localeCompare(b.title, "de")).forEach((poi) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "place-list-item";
+        const heading = document.createElement("strong");
+        heading.textContent = poi.title;
+        const category = getCategory(poi.categoryId || "sehenswuerdigkeit");
+        const categoryLine = document.createElement("small");
+        categoryLine.textContent = (category ? category.icon + " " + category.name : "Sehenswürdigkeit");
+        const addressLine = document.createElement("small");
+        addressLine.textContent = "📍 " + poi.address;
+        item.append(heading, categoryLine, addressLine);
+        item.addEventListener("click", () => focusPoi(poi));
+        placesList.append(item);
+      });
+    }
+
+    function addSearchGroup(container, headingText, entries, onSelect) {
+      const heading = document.createElement("h3");
+      heading.className = "search-group-title";
+      heading.textContent = headingText;
+      container.append(heading);
+      if (entries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "search-empty";
+        empty.textContent = "Keine Treffer";
+        container.append(empty);
+        return;
+      }
+      entries.forEach((entry) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "search-result";
+        button.setAttribute("role", "option");
+        const title = document.createElement("strong");
+        title.textContent = entry.title;
+        const detail = document.createElement("small");
+        detail.textContent = entry.detail;
+        button.append(title, detail);
+        button.addEventListener("click", () => onSelect(entry));
+        container.append(button);
+      });
+    }
+
+    function renderPoiSearchResults(query) {
+      if (!query) {
+        searchResults.replaceChildren();
+        searchResults.classList.remove("visible");
+        return;
+      }
+      const matches = pois.filter((poi) => {
+        const text = [poi.title, poi.description, poi.address, poi.author, getCategory(poi.categoryId)?.name].join(" ").toLocaleLowerCase("de");
+        return text.includes(query.toLocaleLowerCase("de"));
+      }).slice(0, 8);
+      searchResults.replaceChildren();
+      addSearchGroup(searchResults, "Meine Orte", matches.map((poi) => ({
+        title: poi.title,
+        detail: (getCategory(poi.categoryId)?.name || "Sehenswürdigkeit") + " · " + poi.address,
+        poi
+      })), (entry) => focusPoi(entry.poi));
+      const addressHeading = document.createElement("h3");
+      addressHeading.className = "search-group-title";
+      addressHeading.textContent = "Adressen";
+      searchResults.append(addressHeading);
+      const addressStatus = document.createElement("div");
+      addressStatus.className = "search-empty";
+      addressStatus.textContent = "Suche in OpenStreetMap …";
+      searchResults.append(addressStatus);
+      searchResults.classList.add("visible");
+    }
+
+    async function searchOpenStreetMap(query, requestId) {
+      const params = new URLSearchParams({
+        q: query + ", Offenburg, Deutschland",
+        format: "jsonv2",
+        addressdetails: "1",
+        limit: "6",
+        viewbox: "7.86,48.53,8.03,48.42",
+        bounded: "1"
+      });
+      try {
+        const response = await fetch("https://nominatim.openstreetmap.org/search?" + params, {
+          headers: { "Accept-Language": "de" }
+        });
+        if (!response.ok) throw new Error("OpenStreetMap-Suche nicht verfügbar");
+        const results = await response.json();
+        if (requestId !== searchRequestId || !searchInput.value.trim()) return;
+        const currentQuery = searchInput.value.trim();
+        renderPoiSearchResults(currentQuery);
+        const heading = document.createElement("h3");
+        heading.className = "search-group-title";
+        heading.textContent = "Adressen";
+        searchResults.append(heading);
+        if (results.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "search-empty";
+          empty.textContent = "Keine Adressen oder Orte gefunden";
+          searchResults.append(empty);
+        } else {
+          results.forEach((result) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "search-result";
+            button.setAttribute("role", "option");
+            const title = document.createElement("strong");
+            title.textContent = result.name || (result.display_name || "").split(",")[0] || "Ort";
+            const detail = document.createElement("small");
+            detail.textContent = result.display_name || "";
+            button.append(title, detail);
+            button.addEventListener("click", () => {
+              const lat = Number(result.lat);
+              const lng = Number(result.lon);
+              map.setView([lat, lng], 17);
+              if (searchMarker) map.removeLayer(searchMarker);
+              searchMarker = L.marker([lat, lng]).addTo(map)
+                .bindPopup("<strong>" + escapeHtml(title.textContent) + "</strong><br>" + escapeHtml(result.display_name || ""))
+                .openPopup();
+              searchResults.classList.remove("visible");
+            });
+            searchResults.append(button);
+          });
+        }
+        searchResults.classList.add("visible");
+      } catch (error) {
+        if (requestId !== searchRequestId) return;
+        const status = searchResults.querySelector(".search-empty");
+        if (status) status.textContent = "Adressen konnten gerade nicht geladen werden.";
+        console.warn(error);
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[character]);
+    }
+
+    listButton.addEventListener("click", () => {
+      const isVisible = placesSidebar.classList.toggle("visible");
+      listButton.setAttribute("aria-expanded", String(isVisible));
+    });
+    document.getElementById("close-list").addEventListener("click", () => {
+      placesSidebar.classList.remove("visible");
+      listButton.setAttribute("aria-expanded", "false");
+    });
+
+    searchInput.addEventListener("input", () => {
+      const query = searchInput.value.trim();
+      searchRequestId += 1;
+      const requestId = searchRequestId;
+      clearTimeout(searchTimer);
+      if (query.length < 2) {
+        searchResults.replaceChildren();
+        searchResults.classList.remove("visible");
+        return;
+      }
+      renderPoiSearchResults(query);
+      searchTimer = setTimeout(() => searchOpenStreetMap(query, requestId), 650);
+    });
+    searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") searchResults.classList.remove("visible");
+    });
+    document.addEventListener("click", (event) => {
+      if (!searchResults.contains(event.target) && event.target !== searchInput) {
+        searchResults.classList.remove("visible");
+      }
+    });
 
     filterButton.addEventListener("click", () => {
       const isVisible = filterPanel.classList.toggle("visible");
