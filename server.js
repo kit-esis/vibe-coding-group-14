@@ -8,6 +8,15 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, "data");
 const DATA_FILE = path.join(DATA_DIR, "app-data.json");
 
+const CATEGORIES = [
+  { id: "sehenswuerdigkeit", name: "Sehenswürdigkeit", color: "#e58a24", icon: "★" },
+  { id: "park", name: "Park", color: "#2f914f", icon: "🌳" },
+  { id: "restaurant", name: "Restaurant", color: "#d94b43", icon: "🍴" },
+  { id: "cafe", name: "Café", color: "#94613b", icon: "☕" },
+  { id: "kultur", name: "Kultur", color: "#8655b5", icon: "🎭" },
+  { id: "bildung", name: "Bildung", color: "#3978bd", icon: "🎓" }
+];
+
 app.set("view engine", "ejs");
 app.use(express.json({ limit: "100kb" }));
 
@@ -16,14 +25,29 @@ async function ensureDataFile() {
   try {
     await fs.access(DATA_FILE);
   } catch {
-    await fs.writeFile(DATA_FILE, JSON.stringify({ pois: [] }, null, 2), "utf8");
+    await fs.writeFile(DATA_FILE, JSON.stringify({ categories: CATEGORIES, pois: [] }, null, 2), "utf8");
   }
 }
 
 async function readData() {
   await ensureDataFile();
   const content = await fs.readFile(DATA_FILE, "utf8");
-  return JSON.parse(content);
+  const data = JSON.parse(content);
+  if (!Array.isArray(data.pois)) data.pois = [];
+  let changed = false;
+  data.pois = data.pois.map((poi) => {
+    if (!poi.categoryId || !CATEGORIES.some((category) => category.id === poi.categoryId)) {
+      changed = true;
+      return { ...poi, categoryId: "sehenswuerdigkeit" };
+    }
+    return poi;
+  });
+  if (!Array.isArray(data.categories)) {
+    data.categories = CATEGORIES;
+    changed = true;
+  }
+  if (changed) await writeData(data);
+  return data;
 }
 
 async function writeData(data) {
@@ -38,6 +62,7 @@ function validatePoi(body) {
   const description = typeof body.description === "string" ? body.description.trim() : "";
   const address = typeof body.address === "string" ? body.address.trim() : "";
   const author = typeof body.author === "string" ? body.author.trim() : "";
+  const categoryId = typeof body.categoryId === "string" ? body.categoryId : "sehenswuerdigkeit";
   const lat = Number(body.lat);
   const lng = Number(body.lng);
 
@@ -48,11 +73,18 @@ function validatePoi(body) {
       !Number.isFinite(lng) || lng < -180 || lng > 180) {
     return { error: "Die ausgewählte Kartenposition ist ungültig." };
   }
-  return { poi: { title, description, address, author, lat, lng } };
+  if (!CATEGORIES.some((category) => category.id === categoryId)) {
+    return { error: "Bitte wähle eine gültige Kategorie aus." };
+  }
+  return { poi: { title, description, address, author, lat, lng, categoryId } };
 }
 
 app.get("/", (req, res) => {
   res.render("index", { title: "Stadtapp" });
+});
+
+app.get("/api/categories", (req, res) => {
+  res.json(CATEGORIES);
 });
 
 app.get("/api/pois", async (req, res, next) => {
