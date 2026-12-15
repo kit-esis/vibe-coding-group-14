@@ -16,7 +16,7 @@
       color: #17211d; background: #f5f7f5;
     }
     .topbar {
-      z-index: 1000; display: flex; align-items: center; gap: 12px;
+      position: relative; z-index: 1000; display: flex; align-items: center; gap: 12px;
       min-height: 68px; padding: 8px 22px; background: #fff;
       border-bottom: 1px solid #e6ebe7; box-shadow: 0 2px 10px rgb(20 40 30 / 5%);
     }
@@ -60,11 +60,18 @@
     .dialog-intro { margin: 0 0 20px; color: #718078; font-size: 13px; line-height: 1.5; }
     .form-field { display: block; margin: 0 0 14px; }
     .form-field span { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 650; }
-    .form-field input, .form-field textarea {
+    .form-field input, .form-field textarea, .form-field select {
       width: 100%; border: 1px solid #d6dfd9; border-radius: 9px; padding: 10px 11px;
       color: #17211d; background: #fff; font: inherit; font-size: 14px;
     }
     .form-field textarea { min-height: 86px; resize: vertical; }
+    .filter-button { border: 1px solid #d6dfd9; border-radius: 10px; padding: 10px 14px; background: #fff; color: #26382e; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+    .filter-panel { position: absolute; z-index: 1200; top: calc(100% - 3px); right: 22px; display: none; width: min(280px, calc(100vw - 24px)); padding: 15px; border: 1px solid #e1e8e3; border-radius: 12px; background: #fff; box-shadow: 0 8px 25px rgb(0 0 0 / 14%); }
+    .filter-panel.visible { display: block; }
+    .filter-heading { margin: 0 0 10px; font-size: 14px; }
+    .filter-option { display: flex; align-items: center; gap: 9px; padding: 7px 2px; font-size: 13px; cursor: pointer; }
+    .filter-option input { accent-color: #176b43; }
+    .category-dot { display: inline-grid; width: 25px; height: 25px; place-items: center; border-radius: 50%; color: #fff; font-size: 14px; box-shadow: 0 1px 4px rgb(0 0 0 / 25%); }
     .form-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
     .secondary-button, .save-button, .popup-button {
       border: 0; border-radius: 9px; padding: 10px 14px; font: inherit;
@@ -97,7 +104,12 @@
       <p class="brand-subtitle">Deine Stadt auf einen Blick</p>
     </div>
     <div class="topbar-spacer"></div>
+    <button id="filter-button" class="filter-button" type="button" aria-expanded="false">☷ Filter</button>
     <button id="new-poi-button" class="primary-button" type="button">＋ Neuer POI</button>
+    <div id="filter-panel" class="filter-panel" aria-label="Kategorien filtern">
+      <h2 class="filter-heading">Kategorien anzeigen</h2>
+      <div id="filter-options"></div>
+    </div>
   </header>
 
   <main>
@@ -116,6 +128,10 @@
       <label class="form-field">
         <span>Beschreibung</span>
         <textarea id="poi-description" name="description" maxlength="1000" required placeholder="Was ist an diesem Ort interessant?"></textarea>
+      </label>
+      <label class="form-field">
+        <span>Kategorie</span>
+        <select id="poi-category" name="categoryId" required></select>
       </label>
       <label class="form-field">
         <span>Adresse</span>
@@ -156,6 +172,12 @@
     const descriptionInput = document.getElementById("poi-description");
     const addressInput = document.getElementById("poi-address");
     const authorInput = document.getElementById("poi-author");
+    const categorySelect = document.getElementById("poi-category");
+    const filterButton = document.getElementById("filter-button");
+    const filterPanel = document.getElementById("filter-panel");
+    const filterOptions = document.getElementById("filter-options");
+    let categories = [];
+    let visibleCategoryIds = new Set();
     let choosingLocation = false;
     let selectedPosition = null;
     let editingPoiId = null;
@@ -187,6 +209,7 @@
       descriptionInput.value = poi?.description || "";
       addressInput.value = poi?.address || address || "";
       authorInput.value = poi?.author || "";
+      categorySelect.value = poi?.categoryId || "sehenswuerdigkeit";
       modal.classList.add("visible");
       setTimeout(() => titleInput.focus(), 0);
     }
@@ -217,6 +240,36 @@
       }
     }
 
+    function getCategory(categoryId) {
+      return categories.find((category) => category.id === categoryId) || categories[0];
+    }
+
+    function renderCategoryControls() {
+      categorySelect.replaceChildren();
+      filterOptions.replaceChildren();
+      categories.forEach((category) => {
+        const option = document.createElement("option");
+        option.value = category.id;
+        option.textContent = category.icon + " " + category.name;
+        categorySelect.append(option);
+
+        const label = document.createElement("label");
+        label.className = "filter-option";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = visibleCategoryIds.has(category.id);
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) visibleCategoryIds.add(category.id);
+          else visibleCategoryIds.delete(category.id);
+          renderPois();
+        });
+        const text = document.createElement("span");
+        text.textContent = category.icon + " " + category.name;
+        label.append(checkbox, text);
+        filterOptions.append(label);
+      });
+    }
+
     function showPoiPopup(poi, marker) {
       const content = document.createElement("div");
       const heading = document.createElement("h3");
@@ -228,6 +281,10 @@
       const address = document.createElement("p");
       address.className = "popup-meta";
       address.textContent = "📍 " + poi.address;
+      const category = getCategory(poi.categoryId);
+      const categoryLine = document.createElement("p");
+      categoryLine.className = "popup-meta";
+      categoryLine.textContent = category ? category.icon + " " + category.name : "Sehenswürdigkeit";
       const author = document.createElement("p");
       author.className = "popup-meta";
       author.textContent = "Erstellt von: " + poi.author;
@@ -257,17 +314,37 @@
         }
       });
       actions.append(editButton, deleteButton);
-      content.append(heading, description, address, author, actions);
+      content.append(heading, description, categoryLine, address, author, actions);
       marker.bindPopup(content);
     }
 
     function renderPois() {
       poiLayer.clearLayers();
-      pois.forEach((poi) => {
-        const marker = L.marker([poi.lat, poi.lng]).addTo(poiLayer);
+      pois.filter((poi) => visibleCategoryIds.has(poi.categoryId || "sehenswuerdigkeit")).forEach((poi) => {
+        const category = getCategory(poi.categoryId || "sehenswuerdigkeit");
+        const markerIcon = L.divIcon({
+          className: "",
+          html: '<span class="category-dot" style="background:' + category.color + '">' + category.icon + '</span>',
+          iconSize: [29, 29],
+          iconAnchor: [14, 14],
+          popupAnchor: [0, -13]
+        });
+        const marker = L.marker([poi.lat, poi.lng], { icon: markerIcon }).addTo(poiLayer);
         showPoiPopup(poi, marker);
       });
     }
+
+    filterButton.addEventListener("click", () => {
+      const isVisible = filterPanel.classList.toggle("visible");
+      filterButton.setAttribute("aria-expanded", String(isVisible));
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!filterPanel.contains(event.target) && event.target !== filterButton) {
+        filterPanel.classList.remove("visible");
+        filterButton.setAttribute("aria-expanded", "false");
+      }
+    });
 
     newPoiButton.addEventListener("click", () => {
       if (choosingLocation) {
@@ -299,6 +376,7 @@
         description: descriptionInput.value,
         address: addressInput.value,
         author: authorInput.value,
+        categoryId: categorySelect.value,
         lat: selectedPosition.lat,
         lng: selectedPosition.lng
       };
@@ -327,6 +405,9 @@
 
     async function loadPois() {
       try {
+        categories = await apiRequest("/api/categories");
+        visibleCategoryIds = new Set(categories.map((category) => category.id));
+        renderCategoryControls();
         pois = await apiRequest("/api/pois");
         renderPois();
       } catch (error) {
