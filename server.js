@@ -25,7 +25,7 @@ async function ensureDataFile() {
   try {
     await fs.access(DATA_FILE);
   } catch {
-    await fs.writeFile(DATA_FILE, JSON.stringify({ categories: CATEGORIES, pois: [] }, null, 2), "utf8");
+    await fs.writeFile(DATA_FILE, JSON.stringify({ categories: CATEGORIES, pois: [], tours: [] }, null, 2), "utf8");
   }
 }
 
@@ -35,6 +35,7 @@ async function readData() {
   const data = JSON.parse(content);
   if (!Array.isArray(data.pois)) data.pois = [];
   let changed = false;
+  if (!Array.isArray(data.tours)) { data.tours = []; changed = true; }
   data.pois = data.pois.map((poi) => {
     if (!poi.categoryId || !CATEGORIES.some((category) => category.id === poi.categoryId)) {
       changed = true;
@@ -136,11 +137,61 @@ app.delete("/api/pois/:id", async (req, res, next) => {
       return res.status(404).json({ error: "POI nicht gefunden." });
     }
     data.pois = remainingPois;
+    data.tours = (data.tours || []).map((tour) => ({ ...tour, poiIds: (tour.poiIds || []).filter((id) => id !== req.params.id) })).filter((tour) => tour.poiIds.length >= 2);
     await writeData(data);
     res.json({ success: true });
   } catch (error) {
     next(error);
   }
+});
+
+
+function validateTour(body, pois) {
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const mode = typeof body.mode === "string" ? body.mode : "foot";
+  const poiIds = Array.isArray(body.poiIds) ? [...new Set(body.poiIds.filter((id) => typeof id === "string"))] : [];
+  if (!name) return { error: "Bitte gib der Tour einen Namen." };
+  if (!["foot", "bike", "car"].includes(mode)) return { error: "Bitte wähle eine gültige Fortbewegungsart." };
+  if (poiIds.length < 2) return { error: "Eine Tour benötigt mindestens zwei unterschiedliche POIs." };
+  if (poiIds.some((id) => !pois.some((poi) => poi.id === id))) return { error: "Mindestens ein ausgewählter POI existiert nicht mehr." };
+  return { tour: { name, mode, poiIds } };
+}
+app.get("/api/tours", async (req, res, next) => {
+  try { const data = await readData(); res.json(data.tours || []); }
+  catch (error) { next(error); }
+});
+app.post("/api/tours", async (req, res, next) => {
+  try {
+    const data = await readData();
+    const validated = validateTour(req.body, data.pois);
+    if (validated.error) return res.status(400).json({ error: validated.error });
+    const tour = { id: randomUUID(), ...validated.tour };
+    data.tours.push(tour);
+    await writeData(data);
+    res.status(201).json(tour);
+  } catch (error) { next(error); }
+});
+app.put("/api/tours/:id", async (req, res, next) => {
+  try {
+    const data = await readData();
+    const index = data.tours.findIndex((tour) => tour.id === req.params.id);
+    if (index === -1) return res.status(404).json({ error: "Tour nicht gefunden." });
+    const validated = validateTour(req.body, data.pois);
+    if (validated.error) return res.status(400).json({ error: validated.error });
+    data.tours[index] = { id: req.params.id, ...validated.tour };
+    await writeData(data);
+    res.json(data.tours[index]);
+  } catch (error) { next(error); }
+});
+app.delete("/api/tours/:id", async (req, res, next) => {
+  try {
+    const data = await readData();
+    const remaining = data.tours.filter((tour) => tour.id !== req.params.id);
+    if (remaining.length === data.tours.length) return res.status(404).json({ error: "Tour nicht gefunden." });
+    data.tours = remaining;
+    await writeData(data);
+    res.json({ success: true });
+  } catch (error) { next(error); }
 });
 
 app.use((error, req, res, next) => {
