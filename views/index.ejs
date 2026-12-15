@@ -497,6 +497,9 @@
         if (requestId !== searchRequestId || !searchInput.value.trim()) return;
         const currentQuery = searchInput.value.trim();
         renderPoiSearchResults(currentQuery);
+        // Die Ladeanzeige der Adressgruppe durch die echten Treffer ersetzen.
+        searchResults.lastElementChild?.remove();
+        searchResults.lastElementChild?.remove();
         const heading = document.createElement("h3");
         heading.className = "search-group-title";
         heading.textContent = "Adressen";
