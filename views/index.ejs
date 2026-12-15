@@ -44,7 +44,9 @@
     .sidebar-heading h2 { margin: 0; font-size: 17px; }
     .sidebar-close { border: 0; border-radius: 8px; padding: 7px 10px; background: #edf1ee; cursor: pointer; font: inherit; }
     .places-list { overflow-y: auto; padding: 8px 10px 16px; }
-    .place-list-item { display: block; width: 100%; padding: 11px 10px; border: 0; border-bottom: 1px solid #edf1ee; background: #fff; color: #17211d; text-align: left; cursor: pointer; font: inherit; }
+    .place-list-row { display: flex; align-items: center; gap: 5px; border-bottom: 1px solid #edf1ee; }
+    .place-list-item { display: block; flex: 1; min-width: 0; padding: 11px 10px; border: 0; background: #fff; color: #17211d; text-align: left; cursor: pointer; font: inherit; }
+    .place-list-route { flex: 0 0 auto; border: 0; border-radius: 8px; padding: 8px; background: #e8f3ec; color: #176b43; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
     .place-list-item:hover { background: #f3f7f4; }
     .place-list-item strong { display: block; margin-bottom: 4px; font-size: 13px; }
     .place-list-item small { display: block; margin-top: 3px; color: #718078; font-size: 11px; line-height: 1.4; }
@@ -444,6 +446,8 @@
         return;
       }
       [...pois].sort((a, b) => a.title.localeCompare(b.title, "de")).forEach((poi) => {
+        const row = document.createElement("div");
+        row.className = "place-list-row";
         const item = document.createElement("button");
         item.type = "button";
         item.className = "place-list-item";
@@ -456,7 +460,13 @@
         addressLine.textContent = "📍 " + poi.address;
         item.append(heading, categoryLine, addressLine);
         item.addEventListener("click", () => focusPoi(poi));
-        placesList.append(item);
+        const routeButton = document.createElement("button");
+        routeButton.type = "button";
+        routeButton.className = "place-list-route";
+        routeButton.textContent = "Route hierher";
+        routeButton.addEventListener("click", () => startRoute({ lat: poi.lat, lng: poi.lng, label: poi.title }));
+        row.append(item, routeButton);
+        placesList.append(row);
       });
     }
 
@@ -609,6 +619,12 @@
     }
 
     function startRoute(target) {
+      const locationRequestId = ++routeRequestId;
+      if (routeLine) map.removeLayer(routeLine);
+      if (routeStartMarker) map.removeLayer(routeStartMarker);
+      routeLine = null;
+      routeStartMarker = null;
+      routeStart = null;
       routeTarget = target;
       routePanel.classList.add("visible");
       routeSummary.textContent = "";
@@ -618,6 +634,7 @@
         return;
       }
       navigator.geolocation.getCurrentPosition((position) => {
+        if (locationRequestId !== routeRequestId) return;
         routeStart = { lat: position.coords.latitude, lng: position.coords.longitude };
         if (routeStartMarker) map.removeLayer(routeStartMarker);
         routeStartMarker = L.circleMarker([routeStart.lat, routeStart.lng], {
@@ -626,6 +643,7 @@
         routeStatus.textContent = "Start: dein aktueller Standort · Ziel: " + target.label;
         calculateRoute();
       }, (error) => {
+        if (locationRequestId !== routeRequestId) return;
         const messages = {
           1: "Standortfreigabe wurde verweigert. Erlaube den Standortzugriff in den Browser-Einstellungen und versuche es erneut.",
           2: "Dein Standort konnte gerade nicht ermittelt werden. Prüfe GPS bzw. deine Internetverbindung und versuche es erneut.",
