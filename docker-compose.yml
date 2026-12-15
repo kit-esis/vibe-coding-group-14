@@ -1,6 +1,8 @@
 services:
   app:
     build: .
+    environment:
+      KI_API_KEY: ${KI_API_KEY:-}
     ports:
       - "${PORT:-3000}:3000"
     volumes:
