@@ -160,6 +160,17 @@
       .list-button, .filter-button { padding: 9px 10px; font-size: 12px; }
       .poi-dialog { padding: 20px; }
     }
+
+    .story-panel { position:absolute; z-index:900; right:16px; bottom:24px; width:min(390px,calc(100vw - 32px)); max-height:min(55vh,460px); display:none; flex-direction:column; overflow:hidden; border:1px solid #dfe7e1; border-radius:15px; background:#fff; box-shadow:0 8px 30px rgb(0 0 0 / 20%); }
+    .story-panel.visible { display:flex; }
+    .story-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 15px; border-bottom:1px solid #e8eee9; }
+    .story-header h2 { margin:0; font-size:15px; }
+    .story-close { border:0; border-radius:8px; padding:6px 9px; background:#edf1ee; cursor:pointer; font:inherit; }
+    .story-content { overflow-y:auto; padding:15px; color:#35443c; font-size:14px; line-height:1.7; white-space:pre-wrap; }
+    .story-content:empty::before { content:"Die Geschichte erscheint hier …"; color:#718078; }
+    .story-content.loading::after { content:""; display:inline-block; width:6px; height:14px; margin-left:3px; vertical-align:-2px; background:#176b43; animation:story-cursor .8s steps(2,end) infinite; }
+    @keyframes story-cursor { 50% { opacity:0; } }
+    .popup-button.story { background:#fff3dc; color:#85520d; }
   </style>
 </head>
 <body>
@@ -195,6 +206,11 @@
       <div id="route-summary" class="route-summary"></div>
       <button id="route-hide" class="route-hide" type="button">Route ausblenden</button>
       <p class="route-status">Routing: <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">OpenStreetMap / FOSSGIS</a> · Kartendaten: © OpenStreetMap-Mitwirkende</p>
+    </section>
+
+    <section id="story-panel" class="story-panel" aria-label="KI-Reiseführer" aria-live="polite">
+      <div class="story-header"><h2 id="story-title">✨ Geschichte erzählen</h2><button id="story-close" class="story-close" type="button" aria-label="Geschichte schließen">✕</button></div>
+      <div id="story-content" class="story-content"></div>
     </section>
     <aside id="places-sidebar" class="places-sidebar" aria-label="Gespeicherte Orte">
       <div class="sidebar-heading">
@@ -297,6 +313,11 @@
     const routeMode = document.getElementById("route-mode");
     const routeStatus = document.getElementById("route-status");
     const routeSummary = document.getElementById("route-summary");
+    const storyPanel = document.getElementById("story-panel");
+    const storyTitle = document.getElementById("story-title");
+    const storyContent = document.getElementById("story-content");
+    let storyRequestId = 0;
+    let storyAbortController = null;
     let categories = [];
     let visibleCategoryIds = new Set();
     let choosingLocation = false;
@@ -431,6 +452,11 @@
       routeButton.className = "popup-button route";
       routeButton.textContent = "Route hierher";
       routeButton.addEventListener("click", () => startRoute({ lat: poi.lat, lng: poi.lng, label: poi.title }));
+      const storyButton = document.createElement("button");
+      storyButton.type = "button";
+      storyButton.className = "popup-button story";
+      storyButton.textContent = "✨ Geschichte erzählen";
+      storyButton.addEventListener("click", () => tellPoiStory(poi));
       const deleteButton = document.createElement("button");
       deleteButton.type = "button";
       deleteButton.className = "popup-button delete";
@@ -447,7 +473,7 @@
           window.alert(error.message);
         }
       });
-      actions.append(editButton, routeButton, deleteButton);
+      actions.append(editButton, routeButton, storyButton, deleteButton);
       content.append(heading, description, categoryLine, address, author, actions);
       marker.bindPopup(content);
       marker.on("click", (event) => {
@@ -673,6 +699,62 @@
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       })[character]);
     }
+
+
+    async function tellPoiStory(poi) {
+      storyRequestId += 1;
+      const requestId = storyRequestId;
+      if (storyAbortController) storyAbortController.abort();
+      storyAbortController = new AbortController();
+      const category = getCategory(poi.categoryId || "sehenswuerdigkeit");
+      storyTitle.textContent = "✨ " + poi.title;
+      storyContent.textContent = "";
+      storyContent.classList.add("loading");
+      storyPanel.classList.add("visible");
+      try {
+        const response = await fetch("/api/poi-story", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: storyAbortController.signal,
+          body: JSON.stringify({
+            title: poi.title,
+            description: poi.description,
+            category: category ? category.name : "Sehenswürdigkeit",
+            address: poi.address
+          })
+        });
+        if (requestId !== storyRequestId) return;
+        if (!response.ok) {
+          let message = "Die Geschichte konnte gerade nicht geladen werden. Bitte versuche es erneut.";
+          try { const result = await response.json(); if (result.error) message = result.error; } catch (error) {}
+          throw new Error(message);
+        }
+        if (!response.body) throw new Error("Dein Browser unterstützt leider keine Textübertragung. Bitte nutze einen aktuellen Browser.");
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (requestId !== storyRequestId) return;
+          storyContent.textContent += decoder.decode(value, { stream: true });
+          storyContent.scrollTop = storyContent.scrollHeight;
+        }
+        storyContent.textContent += decoder.decode();
+        if (!storyContent.textContent.trim()) throw new Error("Die KI hat leider keine Geschichte zurückgegeben. Bitte versuche es erneut.");
+      } catch (error) {
+        if (error.name === "AbortError" || requestId !== storyRequestId) return;
+        storyContent.textContent = error.message || "Die Geschichte konnte gerade nicht geladen werden. Bitte versuche es erneut.";
+      } finally {
+        if (requestId === storyRequestId) storyContent.classList.remove("loading");
+      }
+    }
+
+    document.getElementById("story-close").addEventListener("click", () => {
+      storyRequestId += 1;
+      if (storyAbortController) storyAbortController.abort();
+      storyPanel.classList.remove("visible");
+      storyContent.classList.remove("loading");
+    });
 
     function hideRoute() {
       routeRequestId += 1;
