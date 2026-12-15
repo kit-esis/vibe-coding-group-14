@@ -168,6 +168,7 @@
       <p id="route-status" class="route-status" role="status">Standort wird ermittelt …</p>
       <div id="route-summary" class="route-summary"></div>
       <button id="route-hide" class="route-hide" type="button">Route ausblenden</button>
+      <p class="route-status">Routing: <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">OpenStreetMap / FOSSGIS</a> · Kartendaten: © OpenStreetMap-Mitwirkende</p>
     </section>
     <aside id="places-sidebar" class="places-sidebar" aria-label="Gespeicherte Orte">
       <div class="sidebar-heading">
@@ -493,7 +494,20 @@
         detail.textContent = entry.detail;
         button.append(title, detail);
         button.addEventListener("click", () => onSelect(entry));
-        container.append(button);
+        if (entry.poi) {
+          const row = document.createElement("div");
+          row.className = "search-result-row";
+          row.append(button);
+          const routeButton = document.createElement("button");
+          routeButton.type = "button";
+          routeButton.className = "search-route-button";
+          routeButton.textContent = "Route hierher";
+          routeButton.addEventListener("click", () => startRoute({ lat: entry.poi.lat, lng: entry.poi.lng, label: entry.poi.title }));
+          row.append(routeButton);
+          container.append(row);
+        } else {
+          container.append(button);
+        }
       });
     }
 
