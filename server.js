@@ -123,13 +123,15 @@ async function isInsideOffenburg(lat, lng) {
 let openDataCache = { expires: 0, elements: null };
 async function getOffenburgOpenData() {
   if (openDataCache.elements && openDataCache.expires > Date.now()) return openDataCache.elements;
-  // Offenburg gezielt über die administrative Stadtgrenze (admin_level 8) abfragen.
-  // Mehrere öffentliche Overpass-Instanzen dienen als Ausweichmöglichkeit.
-  const query = '[out:json][timeout:60];area["name"="Offenburg"]["boundary"="administrative"]["admin_level"="8"]->.a;(node["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["highway"="cycleway"](area.a););out geom;';
+  // Offenburg über die administrative Stadtgrenze abfragen.
+  // Für POIs genügt "out center"; nur Fahrradwege benötigen vollständige Geometrien.
+  const query = '[out:json][timeout:60];area["name"="Offenburg"]["boundary"="administrative"]["admin_level"="8"]->.a;(node["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a););out center;way["highway"="cycleway"](area.a);out geom;';
+  // Unabhängige Instanzen; kumi und private.coffee sind derselbe Betreiber.
   const endpoints = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter"
+    "https://ovp.dresel.systems/api/interpreter",
+    "https://maps.vk.com/osm/tools/overpass/api/interpreter",
+    "https://lz4.overpass-api.de/api/interpreter",
+    "https://overpass-api.de/api/interpreter"
   ];
   let data = null, lastError = null;
   for (const endpoint of endpoints) {
