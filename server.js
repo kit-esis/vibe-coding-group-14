@@ -140,9 +140,19 @@ async function getOffenburgOpenData() {
         body: "data=" + encodeURIComponent(query),
         signal: AbortSignal.timeout(65000)
       });
-      if (!response.ok) throw new Error("OpenStreetMap-Server antwortet mit HTTP " + response.status);
-      const result = await response.json();
-      if (!Array.isArray(result.elements)) throw new Error("Die Geodaten haben ein unerwartetes Format.");
+      if (!response.ok) {
+        const errorBody = (await response.text()).slice(0, 500);
+        throw new Error("OpenStreetMap-Server antwortet mit HTTP " + response.status + ": " + errorBody);
+      }
+      const responseBody = await response.text();
+      let result;
+      try {
+        result = JSON.parse(responseBody);
+      } catch {
+        const detail = responseBody.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 500);
+        throw new Error("Overpass lieferte kein JSON (HTTP " + response.status + "): " + (detail || "leere Antwort"));
+      }
+      if (!Array.isArray(result.elements)) throw new Error("Die Geodaten haben ein unerwartetes Format: " + JSON.stringify(result).slice(0, 300));
       data = result;
       break;
     } catch (error) {
