@@ -70,6 +70,17 @@
       box-shadow: 0 3px 14px rgb(0 0 0 / 18%);
     }
     .map-hint.visible { display: block; }
+    .open-data-button { border:1px solid #d6dfd9; border-radius:10px; padding:10px 13px; background:#fff; color:#26382e; font:inherit; font-size:14px; font-weight:650; cursor:pointer; }
+    .open-data-panel { position:absolute; z-index:1200; top:14px; left:14px; display:none; width:min(290px,calc(100vw - 28px)); padding:15px; border:1px solid #dfe7e1; border-radius:13px; background:#fff; box-shadow:0 6px 22px rgb(0 0 0 / 16%); }
+    .open-data-panel.visible { display:block; }
+    .open-data-panel h2 { margin:0 0 8px; font-size:15px; }
+    .open-data-option { display:flex; align-items:center; gap:9px; padding:7px 2px; font-size:13px; cursor:pointer; }
+    .open-data-option input { accent-color:#176b43; }
+    .open-data-note { margin:9px 0 0; color:#718078; font-size:10px; line-height:1.45; }
+    .poi-preview-pin { display:block; width:34px; height:42px; line-height:38px; text-align:center; font-size:30px; filter:drop-shadow(0 3px 3px rgb(0 0 0 / 35%)); animation:poi-float 1.25s ease-in-out infinite; }
+    @keyframes poi-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-9px); } }
+    .open-data-marker { display:grid; width:27px; height:27px; place-items:center; border:2px solid #fff; border-radius:50%; color:#fff; font-size:13px; box-shadow:0 1px 5px rgb(0 0 0 / 35%); }
+    @media (max-width:600px) { .open-data-button { padding:9px 10px; font-size:12px; } .open-data-panel { top:10px; left:10px; } }
     .modal-backdrop {
       position: fixed; z-index: 2000; inset: 0; display: none; align-items: center;
       justify-content: center; padding: 18px; background: rgb(12 25 18 / 48%);
@@ -191,6 +202,7 @@
     <button id="list-button" class="list-button" type="button" aria-expanded="false">☰ Orte</button>
     <button id="tours-button" class="list-button" type="button">🧭 Touren</button>
     <button id="filter-button" class="filter-button" type="button" aria-expanded="false">☷ Filter</button>
+    <button id="open-data-button" class="open-data-button" type="button" aria-expanded="false">◉ Stadtdaten</button>
     <button id="new-poi-button" class="primary-button" type="button">＋ Neuer POI</button>
     <div id="filter-panel" class="filter-panel" aria-label="Kategorien filtern">
       <h2 class="filter-heading">Kategorien anzeigen</h2>
@@ -201,6 +213,16 @@
   <main>
     <div id="map" role="region" aria-label="Interaktive Karte von Offenburg"></div>
     <div id="map-hint" class="map-hint" role="status">Klicke auf die Karte, um den Standort deines POI auszuwählen.</div>
+    <section id="open-data-panel" class="open-data-panel" aria-label="Offene Geodaten">
+      <h2>Offene Geodaten</h2>
+      <label class="open-data-option"><input type="checkbox" data-open-data="toilets" checked> 🚻 Öffentliche Toiletten</label>
+      <label class="open-data-option"><input type="checkbox" data-open-data="fountains" checked> ⛲ Trinkwasserbrunnen</label>
+      <label class="open-data-option"><input type="checkbox" data-open-data="charging" checked> ⚡ Ladestationen</label>
+      <label class="open-data-option"><input type="checkbox" data-open-data="parking" checked> 🅿️ Parkplätze</label>
+      <label class="open-data-option"><input type="checkbox" data-open-data="cycleways" checked> 🚲 Fahrradwege</label>
+      <p id="open-data-status" class="open-data-note" role="status">Lade offene Geodaten …</p>
+      <p class="open-data-note">Quelle: OpenStreetMap-Mitwirkende · Lizenz: ODbL</p>
+    </section>
     <div id="tour-map-summary" class="tour-map-summary"><strong id="tour-map-name"></strong><span id="tour-map-details"></span><button id="hide-tour-map" type="button">Ausblenden</button></div>
     <section id="route-panel" class="route-panel" aria-label="Routenplanung">
       <div class="route-panel-header"><h2>Route planen</h2><button id="route-close" class="route-close" type="button" aria-label="Routenplanung schließen">✕</button></div>
@@ -293,6 +315,12 @@
       .openPopup();
 
     const poiLayer = L.layerGroup().addTo(map);
+    const cityBoundaryLayer = L.geoJSON(null, { style: { color:"#176b43", weight:3, opacity:.9, dashArray:"8 6", fillColor:"#5ca878", fillOpacity:.045 } }).addTo(map);
+    const openDataLayers = {
+      toilets:L.layerGroup().addTo(map), fountains:L.layerGroup().addTo(map),
+      charging:L.layerGroup().addTo(map), parking:L.layerGroup().addTo(map),
+      cycleways:L.layerGroup().addTo(map)
+    };
     const newPoiButton = document.getElementById("new-poi-button");
     const mapHint = document.getElementById("map-hint");
     const modal = document.getElementById("poi-modal");
@@ -338,6 +366,8 @@
     let visibleCategoryIds = new Set();
     let choosingLocation = false;
     let selectedPosition = null;
+    let selectionMarker = null;
+    let cityBoundaryGeometry = null;
     let editingPoiId = null;
     let pois = [];
     const poiMarkers = new Map();
@@ -357,6 +387,74 @@
       if (!response.ok) throw new Error(result?.error || "Die Anfrage ist fehlgeschlagen.");
       return result;
     }
+    
+    function pointInRing(point, ring) {
+      const [x,y]=point; let inside=false;
+      for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+        const [xi,yi]=ring[i],[xj,yj]=ring[j];
+        if(((yi>y)!==(yj>y)) && x<(xj-xi)*(y-yi)/((yj-yi)||Number.EPSILON)+xi) inside=!inside;
+      }
+      return inside;
+    }
+    function pointInPolygon(point, polygon) {
+      return !!polygon.length && pointInRing(point,polygon[0]) && !polygon.slice(1).some(ring=>pointInRing(point,ring));
+    }
+    function isInsideCity(lat,lng) {
+      if(!cityBoundaryGeometry)return false;
+      const point=[lng,lat], geometry=cityBoundaryGeometry;
+      return geometry.type==="Polygon" ? pointInPolygon(point,geometry.coordinates)
+        : geometry.type==="MultiPolygon" ? geometry.coordinates.some(poly=>pointInPolygon(point,poly)) : false;
+    }
+    async function loadCityBoundary() {
+      const geometry=await apiRequest("/api/city-boundary");
+      cityBoundaryGeometry=geometry;
+      cityBoundaryLayer.addData(geometry);
+      newPoiButton.disabled=false;
+      newPoiButton.title="POI innerhalb der Stadtgrenzen von Offenburg anlegen";
+    }
+    function openDataCategory(tags) {
+      if(tags.amenity==="toilets")return "toilets";
+      if(tags.amenity==="drinking_water")return "fountains";
+      if(tags.amenity==="charging_station")return "charging";
+      if(tags.amenity==="parking"||tags.amenity==="bicycle_parking")return "parking";
+      return null;
+    }
+    async function loadOpenData() {
+      const status=document.getElementById("open-data-status");
+      try {
+        const elements=await apiRequest("/api/open-data");
+        const symbols={toilets:"🚻",fountains:"⛲",charging:"⚡",parking:"P"};
+        const labels={toilets:"Öffentliche Toilette",fountains:"Trinkwasser",charging:"Ladestation",parking:"Parkplatz"};
+        elements.forEach(element=>{
+          const tags=element.tags||{};
+          if(tags.highway==="cycleway" && Array.isArray(element.geometry) && element.geometry.length>1){
+            L.polyline(element.geometry.map(p=>[p.lat,p.lon]),{color:"#8655b5",weight:4,opacity:.8}).bindPopup("🚲 Fahrradweg").addTo(openDataLayers.cycleways);
+            return;
+          }
+          const category=openDataCategory(tags);
+          if(!category)return;
+          const lat=element.lat??element.center?.lat, lng=element.lon??element.center?.lon;
+          if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
+          const icon=L.divIcon({className:"",html:'<span class="open-data-marker" style="background:'+({toilets:"#2879b9",fountains:"#1596a6",charging:"#26964d",parking:"#7653ad"}[category])+'">'+symbols[category]+'</span>',iconSize:[29,29],iconAnchor:[14,14]});
+          const marker=L.marker([lat,lng],{icon}).bindPopup("<strong>"+labels[category]+"</strong>"+(tags.name?"<br>"+escapeHtml(tags.name):""));
+          marker.addTo(openDataLayers[category]);
+        });
+        status.textContent=elements.length+" offene Objekte aus OpenStreetMap geladen.";
+      } catch(error) {
+        status.textContent=error.message||"Offene Geodaten konnten nicht geladen werden.";
+      }
+    }
+    document.getElementById("open-data-button").addEventListener("click",()=>{
+      const panel=document.getElementById("open-data-panel"),button=document.getElementById("open-data-button");
+      const visible=panel.classList.toggle("visible"); button.setAttribute("aria-expanded",String(visible));
+    });
+    document.querySelectorAll("[data-open-data]").forEach(input=>{
+      input.addEventListener("change",()=>{
+        const layer=openDataLayers[input.dataset.openData];
+        if(input.checked)layer.addTo(map);else map.removeLayer(layer);
+      });
+    });
+
 
     function setChoosingLocation(active) {
       choosingLocation = active;
@@ -368,6 +466,9 @@
 
     function openForm(position, poi = null, address = "") {
       selectedPosition = position;
+      if(selectionMarker)map.removeLayer(selectionMarker);
+      const previewIcon=L.divIcon({className:"",html:'<span class="poi-preview-pin">📍</span>',iconSize:[38,46],iconAnchor:[19,42]});
+      selectionMarker=L.marker([position.lat,position.lng],{icon:previewIcon,zIndexOffset:2000,interactive:false}).addTo(map);
       editingPoiId = poi ? poi.id : null;
       document.getElementById("dialog-title").textContent = poi ? "POI bearbeiten" : "Neuen POI anlegen";
       titleInput.value = poi?.title || "";
@@ -383,6 +484,7 @@
       modal.classList.remove("visible");
       editingPoiId = null;
       selectedPosition = null;
+      if(selectionMarker){map.removeLayer(selectionMarker);selectionMarker=null;}
     }
 
     async function findAddress(lat, lng) {
@@ -983,6 +1085,7 @@
     });
 
     newPoiButton.addEventListener("click", () => {
+      if(!cityBoundaryGeometry){window.alert("Die Stadtgrenze wird noch geladen. Bitte warte einen Moment und versuche es erneut.");return;}
       if (choosingLocation) {
         setChoosingLocation(false);
       } else {
@@ -993,8 +1096,13 @@
 
     map.on("click", async (event) => {
       if (!choosingLocation) return;
-      setChoosingLocation(false);
       const position = { lat: event.latlng.lat, lng: event.latlng.lng };
+      if(!isInsideCity(position.lat,position.lng)){
+        mapHint.textContent="Dieser Punkt liegt außerhalb der Stadtgrenzen von Offenburg. Bitte wähle einen Standort innerhalb der grünen Grenze.";
+        mapHint.classList.add("visible");
+        return;
+      }
+      setChoosingLocation(false);
       openForm(position);
       await findAddress(position.lat, position.lng);
     });
@@ -1139,6 +1247,11 @@
       }
     }
 
+    loadCityBoundary().catch(error=>{
+      newPoiButton.disabled=true;
+      document.getElementById("open-data-status").textContent="Stadtgrenze nicht verfügbar: "+error.message;
+    });
+    loadOpenData();
     loadPois();
   </script>
 </body>
