@@ -1098,7 +1098,7 @@
       }
     });
 
-    map.on("click", async (event) => {
+    map.on("click", (event) => {
       if (!choosingLocation) return;
       const position = { lat: event.latlng.lat, lng: event.latlng.lng };
       if(!isInsideCity(position.lat,position.lng)){
@@ -1106,9 +1106,23 @@
         mapHint.classList.add("visible");
         return;
       }
-      setChoosingLocation(false);
-      openForm(position);
-      await findAddress(position.lat, position.lng);
+      if(selectionMarker)map.removeLayer(selectionMarker);
+      const previewIcon=L.divIcon({className:"",html:'<span class="poi-preview-pin">📍</span>',iconSize:[38,46],iconAnchor:[19,42]});
+      selectionMarker=L.marker([position.lat,position.lng],{icon:previewIcon,zIndexOffset:2000}).addTo(map);
+      const popup=document.createElement("div");
+      const message=document.createElement("p");
+      message.textContent="Soll der POI an dieser Stelle angelegt werden?";
+      const confirm=document.createElement("button");
+      confirm.type="button"; confirm.className="primary-button"; confirm.textContent="Standort übernehmen";
+      confirm.addEventListener("click",async()=>{
+        setChoosingLocation(false);
+        map.closePopup();
+        openForm(position);
+        await findAddress(position.lat,position.lng);
+      });
+      popup.append(message,confirm);
+      selectionMarker.bindPopup(popup,{closeButton:true}).openPopup();
+      mapHint.textContent="Der schwebende Marker zeigt deinen ausgewählten Standort. Mit „Standort übernehmen“ geht es weiter.";
     });
 
     document.getElementById("cancel-poi").addEventListener("click", closeForm);
