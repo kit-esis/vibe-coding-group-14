@@ -222,6 +222,14 @@ app.put("/api/pois/:id", async (req, res, next) => {
   try {
     const validated = validatePoi(req.body);
     if (validated.error) return res.status(400).json({ error: validated.error });
+    try {
+      if (!(await isInsideOffenburg(validated.poi.lat, validated.poi.lng))) {
+        return res.status(400).json({ error: "POIs dürfen nur innerhalb der Stadtgrenzen von Offenburg angelegt werden." });
+      }
+    } catch (error) {
+      console.error("POI-Grenzprüfung:", error);
+      return res.status(503).json({ error: "Die Stadtgrenze konnte nicht geprüft werden. Bitte versuche es später erneut." });
+    }
 
     const data = await readData();
     const index = data.pois.findIndex((poi) => poi.id === req.params.id);
