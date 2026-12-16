@@ -62,6 +62,80 @@ async function writeData(data) {
   await fs.rename(temporaryFile, DATA_FILE);
 }
 
+// Offenburg-Grenze aus OpenStreetMap (Nominatim); wird pro Serverlauf einmal geladen.
+let offenburgBoundaryPromise = null;
+async function getOffenburgBoundary() {
+  if (!offenburgBoundaryPromise) {
+    offenburgBoundaryPromise = (async () => {
+      const params = new URLSearchParams({
+        q: "Offenburg, Baden-Württemberg, Deutschland",
+        format: "jsonv2",
+        polygon_geojson: "1",
+        limit: "1"
+      });
+      const response = await fetch("https://nominatim.openstreetmap.org/search?" + params, {
+        headers: { "User-Agent": "Offenburg-StadtApp/1.0 (KIT student project)", "Accept-Language": "de" }
+      });
+      if (!response.ok) throw new Error("Die Stadtgrenze konnte nicht geladen werden.");
+      const results = await response.json();
+      const geometry = results[0]?.geojson;
+      if (!geometry || !["Polygon", "MultiPolygon"].includes(geometry.type)) {
+        throw new Error("Für Offenburg wurde keine verwendbare Stadtgrenze gefunden.");
+      }
+      return geometry;
+    })().catch((error) => {
+      offenburgBoundaryPromise = null;
+      throw error;
+    });
+  }
+  return offenburgBoundaryPromise;
+}
+
+function pointInRing(point, ring) {
+  const [x, y] = point;
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    const intersects = ((yi > y) !== (yj > y)) &&
+      (x < (xj - xi) * (y - yi) / ((yj - yi) || Number.EPSILON) + xi);
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInPolygon(point, polygon) {
+  if (!polygon.length || !pointInRing(point, polygon[0])) return false;
+  return !polygon.slice(1).some((hole) => pointInRing(point, hole));
+}
+
+function pointInBoundary(lng, lat, geometry) {
+  const point = [lng, lat];
+  if (geometry.type === "Polygon") return pointInPolygon(point, geometry.coordinates);
+  if (geometry.type === "MultiPolygon") return geometry.coordinates.some((polygon) => pointInPolygon(point, polygon));
+  return false;
+}
+
+async function isInsideOffenburg(lat, lng) {
+  const boundary = await getOffenburgBoundary();
+  return pointInBoundary(lng, lat, boundary);
+}
+
+let openDataCache = { expires: 0, elements: null };
+async function getOffenburgOpenData() {
+  if (openDataCache.elements && openDataCache.expires > Date.now()) return openDataCache.elements;
+  const query = '[out:json][timeout:25];area["name"="Offenburg"]["boundary"="administrative"]["admin_level"="8"]->.a;(node["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["highway"="cycleway"](area.a););out center geom tags;';
+  const response = await fetch("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "User-Agent": "Offenburg-StadtApp/1.0 (KIT student project)" },
+    body: "data=" + encodeURIComponent(query),
+    signal: AbortSignal.timeout(35000)
+  });
+  if (!response.ok) throw new Error("Die offenen Geodaten sind momentan nicht erreichbar.");
+  const data = await response.json();
+  openDataCache = { elements: Array.isArray(data.elements) ? data.elements : [], expires: Date.now() + 15 * 60 * 1000 };
+  return openDataCache.elements;
+}
+
 function validatePoi(body) {
   const title = typeof body.title === "string" ? body.title.trim() : "";
   const description = typeof body.description === "string" ? body.description.trim() : "";
@@ -88,6 +162,26 @@ app.get("/", (req, res) => {
   res.render("index", { title: "Stadtapp" });
 });
 
+app.get("/api/city-boundary", async (req, res) => {
+  try {
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.json(await getOffenburgBoundary());
+  } catch (error) {
+    console.error("Stadtgrenze:", error);
+    res.status(503).json({ error: "Die Stadtgrenze von Offenburg konnte gerade nicht geladen werden." });
+  }
+});
+
+app.get("/api/open-data", async (req, res) => {
+  try {
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(await getOffenburgOpenData());
+  } catch (error) {
+    console.error("Offene Geodaten:", error);
+    res.status(503).json({ error: "Die offenen Geodaten sind gerade nicht verfügbar. Bitte versuche es später erneut." });
+  }
+});
+
 app.get("/api/categories", (req, res) => {
   res.json(CATEGORIES);
 });
@@ -105,6 +199,14 @@ app.post("/api/pois", async (req, res, next) => {
   try {
     const validated = validatePoi(req.body);
     if (validated.error) return res.status(400).json({ error: validated.error });
+    try {
+      if (!(await isInsideOffenburg(validated.poi.lat, validated.poi.lng))) {
+        return res.status(400).json({ error: "POIs dürfen nur innerhalb der Stadtgrenzen von Offenburg angelegt werden." });
+      }
+    } catch (error) {
+      console.error("POI-Grenzprüfung:", error);
+      return res.status(503).json({ error: "Die Stadtgrenze konnte nicht geprüft werden. Bitte versuche es später erneut." });
+    }
 
     const data = await readData();
     const poi = { id: randomUUID(), ...validated.poi };
