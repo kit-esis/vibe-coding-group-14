@@ -123,9 +123,14 @@ async function isInsideOffenburg(lat, lng) {
 let openDataCache = { expires: 0, elements: null };
 async function getOffenburgOpenData() {
   if (openDataCache.elements && openDataCache.expires > Date.now()) return openDataCache.elements;
-  // Nicht jede Overpass-Instanz hat dieselbe administrative Area-Kennung.
-  const query = '[out:json][timeout:40];area["name"="Offenburg"]["boundary"="administrative"]->.a;(node["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["highway"="cycleway"](area.a););out geom;';
-  const endpoints = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+  // Offenburg gezielt über die administrative Stadtgrenze (admin_level 8) abfragen.
+  // Mehrere öffentliche Overpass-Instanzen dienen als Ausweichmöglichkeit.
+  const query = '[out:json][timeout:60];area["name"="Offenburg"]["boundary"="administrative"]["admin_level"="8"]->.a;(node["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["highway"="cycleway"](area.a););out geom;';
+  const endpoints = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter"
+  ];
   let data = null, lastError = null;
   for (const endpoint of endpoints) {
     try {
@@ -133,7 +138,7 @@ async function getOffenburgOpenData() {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "User-Agent": "Offenburg-StadtApp/1.0 (KIT student project)" },
         body: "data=" + encodeURIComponent(query),
-        signal: AbortSignal.timeout(45000)
+        signal: AbortSignal.timeout(65000)
       });
       if (!response.ok) throw new Error("OpenStreetMap-Server antwortet mit HTTP " + response.status);
       const result = await response.json();
