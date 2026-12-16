@@ -215,11 +215,11 @@
     <div id="map-hint" class="map-hint" role="status">Klicke auf die Karte, um den Standort deines POI auszuwählen.</div>
     <section id="open-data-panel" class="open-data-panel" aria-label="Offene Geodaten">
       <h2>Offene Geodaten</h2>
-      <label class="open-data-option"><input type="checkbox" data-open-data="toilets" checked> 🚻 Öffentliche Toiletten</label>
-      <label class="open-data-option"><input type="checkbox" data-open-data="fountains" checked> ⛲ Trinkwasserbrunnen</label>
-      <label class="open-data-option"><input type="checkbox" data-open-data="charging" checked> ⚡ Ladestationen</label>
-      <label class="open-data-option"><input type="checkbox" data-open-data="parking" checked> 🅿️ Parkplätze</label>
-      <label class="open-data-option"><input type="checkbox" data-open-data="cycleways" checked> 🚲 Fahrradwege</label>
+      <label class="open-data-option"><input type="checkbox" data-open-data="toilets"> 🚻 Öffentliche Toiletten</label>
+      <label class="open-data-option"><input type="checkbox" data-open-data="fountains"> ⛲ Trinkwasserbrunnen</label>
+      <label class="open-data-option"><input type="checkbox" data-open-data="charging"> ⚡ Ladestationen</label>
+      <label class="open-data-option"><input type="checkbox" data-open-data="parking"> 🅿️ Parkplätze</label>
+      <label class="open-data-option"><input type="checkbox" data-open-data="cycleways"> 🚲 Fahrradwege</label>
       <p id="open-data-status" class="open-data-note" role="status">Lade offene Geodaten …</p>
       <p class="open-data-note">Quelle: OpenStreetMap-Mitwirkende · Lizenz: ODbL</p>
     </section>
@@ -317,9 +317,9 @@
     const poiLayer = L.layerGroup().addTo(map);
     const cityBoundaryLayer = L.geoJSON(null, { style: { color:"#176b43", weight:3, opacity:.9, dashArray:"8 6", fillColor:"#5ca878", fillOpacity:.045 } }).addTo(map);
     const openDataLayers = {
-      toilets:L.layerGroup().addTo(map), fountains:L.layerGroup().addTo(map),
-      charging:L.layerGroup().addTo(map), parking:L.layerGroup().addTo(map),
-      cycleways:L.layerGroup().addTo(map)
+      toilets:L.layerGroup(), fountains:L.layerGroup(),
+      charging:L.layerGroup(), parking:L.layerGroup(),
+      cycleways:L.layerGroup()
     };
     const newPoiButton = document.getElementById("new-poi-button");
     const mapHint = document.getElementById("map-hint");
