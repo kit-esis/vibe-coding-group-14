@@ -433,7 +433,11 @@
           }
           const category=openDataCategory(tags);
           if(!category)return;
-          const lat=element.lat??element.center?.lat, lng=element.lon??element.center?.lon;
+          let lat=element.lat??element.center?.lat, lng=element.lon??element.center?.lon;
+          if((!Number.isFinite(lat)||!Number.isFinite(lng))&&Array.isArray(element.geometry)&&element.geometry.length){
+            lat=element.geometry.reduce((sum,p)=>sum+p.lat,0)/element.geometry.length;
+            lng=element.geometry.reduce((sum,p)=>sum+p.lon,0)/element.geometry.length;
+          }
           if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
           const icon=L.divIcon({className:"",html:'<span class="open-data-marker" style="background:'+({toilets:"#2879b9",fountains:"#1596a6",charging:"#26964d",parking:"#7653ad"}[category])+'">'+symbols[category]+'</span>',iconSize:[29,29],iconAnchor:[14,14]});
           const marker=L.marker([lat,lng],{icon}).bindPopup("<strong>"+labels[category]+"</strong>"+(tags.name?"<br>"+escapeHtml(tags.name):""));
