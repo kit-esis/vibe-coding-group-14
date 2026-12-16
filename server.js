@@ -123,7 +123,7 @@ async function isInsideOffenburg(lat, lng) {
 let openDataCache = { expires: 0, elements: null };
 async function getOffenburgOpenData() {
   if (openDataCache.elements && openDataCache.expires > Date.now()) return openDataCache.elements;
-  const query = '[out:json][timeout:25];area["name"="Offenburg"]["boundary"="administrative"]["admin_level"="8"]->.a;(node["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["highway"="cycleway"](area.a););out center geom tags;';
+  const query = '[out:json][timeout:25];area["name"="Offenburg"]["boundary"="administrative"]["admin_level"="8"]->.a;(node["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["amenity"~"toilets|drinking_water|charging_station|parking|bicycle_parking"](area.a);way["highway"="cycleway"](area.a););out geom;';
   const response = await fetch("https://overpass-api.de/api/interpreter", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "User-Agent": "Offenburg-StadtApp/1.0 (KIT student project)" },
