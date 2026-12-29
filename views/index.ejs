@@ -143,6 +143,20 @@
     .modal-backdrop.tour-selecting #tour-list,
     .modal-backdrop.tour-selecting #new-tour { display:none; }
     .modal-backdrop.tour-selecting .tour-editor { pointer-events:auto; max-height:calc(100vh - 110px); overflow-y:auto; margin:0; padding:17px; border:1px solid #dfe7e1; border-radius:14px; background:#fff; box-shadow:0 8px 28px rgb(0 0 0 / 20%); }
+
+    .events-dialog { width:min(100%,760px); max-height:min(90vh,820px); overflow-y:auto; padding:22px; border-radius:18px; background:#fff; box-shadow:0 18px 60px rgb(0 0 0 / 22%); }
+    .events-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin:14px 0; }
+    .events-toolbar select { flex:1; min-width:190px; border:1px solid #d6dfd9; border-radius:9px; padding:10px; background:#fff; font:inherit; }
+    .events-list { display:grid; gap:10px; }
+    .event-card { padding:13px 14px; border:1px solid #e1e8e3; border-radius:12px; }
+    .event-card h3 { margin:0 0 6px; font-size:15px; }
+    .event-meta { margin:4px 0; color:#64736a; font-size:12px; line-height:1.45; }
+    .event-description { margin:8px 0; color:#35443c; font-size:13px; line-height:1.5; }
+    .event-link { display:inline-block; margin-top:5px; color:#176b43; font-size:13px; font-weight:700; }
+    .events-status { color:#64736a; font-size:13px; line-height:1.5; }
+    .tour-theme-field { margin:12px 0; }
+    .tour-theme-field select { width:100%; border:1px solid #d6dfd9; border-radius:9px; padding:10px; background:#fff; font:inherit; }
+    .tour-theme-note { margin:5px 0 10px; color:#718078; font-size:11px; line-height:1.4; }
     .tour-dialog { width:min(100%,720px); max-height:min(90vh,820px); overflow-y:auto; padding:24px; border-radius:18px; background:#fff; box-shadow:0 18px 60px rgb(0 0 0 / 22%); }
     .tour-list { display:grid; gap:9px; margin:14px 0; }
     .tour-row { display:flex; align-items:center; gap:8px; padding:11px; border:1px solid #e1e8e3; border-radius:10px; }
@@ -201,6 +215,7 @@
     </div>
     <button id="list-button" class="list-button" type="button" aria-expanded="false">☰ Orte</button>
     <button id="tours-button" class="list-button" type="button">🧭 Touren</button>
+    <button id="events-button" class="list-button" type="button">📅 Veranstaltungen</button>
     <button id="filter-button" class="filter-button" type="button" aria-expanded="false">☷ Filter</button>
     <button id="open-data-button" class="open-data-button" type="button" aria-expanded="false">◉ Stadtdaten</button>
     <button id="new-poi-button" class="primary-button" type="button">＋ Neuer POI</button>
@@ -294,10 +309,30 @@
         <h3 id="tour-editor-title" class="dialog-heading">Neue Tour</h3>
         <label class="form-field"><span>Name der Tour</span><input id="tour-name" maxlength="100" required placeholder="z. B. Historische Innenstadt"></label>
         <label class="form-field"><span>Empfohlene Fortbewegungsart</span><select id="tour-mode"><option value="foot">🚶 Zu Fuß</option><option value="bike">🚲 Fahrrad</option><option value="car">🚗 Auto</option></select></label>
+        <label class="form-field tour-theme-field"><span>Welche Art von Tour möchtest du machen?</span><select id="tour-theme" aria-label="Thema der Tour"><option value="all">Alle Orte</option><option value="history">Geschichte &amp; Sehenswürdigkeiten</option><option value="nature">Natur &amp; Parks</option><option value="leisure">Freizeit &amp; Genuss</option></select><p class="tour-theme-note">Der Themenfilter zeigt passende POIs auf der Karte. Bereits ausgewählte Tourstopps bleiben erhalten.</p></label>
         <p class="tour-selection-hint">Klicke auf die POI-Markierungen auf der Karte, um sie zur Tour hinzuzufügen oder daraus zu entfernen. Die Reihenfolge kannst du unten mit ↑ und ↓ ändern. Mindestens zwei POIs auswählen.</p>
         <ol id="tour-selected-list" class="tour-selected-list"></ol><p id="tour-message" class="tour-message" role="status"></p>
         <div class="form-actions"><button id="cancel-tour" class="secondary-button" type="button">Abbrechen</button><button class="save-button" type="submit">Tour speichern</button></div>
       </form>
+    </section>
+  </div>
+
+  <div id="events-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="events-title">
+    <section class="events-dialog">
+      <div class="sidebar-heading" style="padding:0 0 12px"><div><h2 id="events-title">Veranstaltungen in Offenburg</h2><p class="brand-subtitle">Aktuelle Termine aus dem offiziellen Kalender der Stadt</p></div><button id="close-events" class="sidebar-close" type="button">Schließen ✕</button></div>
+      <div class="events-toolbar">
+        <select id="events-category" aria-label="Veranstaltungen filtern">
+          <option value="all">Alle Veranstaltungen</option>
+          <option value="culture">Kultur &amp; Musik</option>
+          <option value="community">Familie &amp; Gemeinschaft</option>
+          <option value="sport">Sport &amp; Freizeit</option>
+          <option value="other">Märkte &amp; Sonstiges</option>
+        </select>
+        <button id="events-refresh" class="secondary-button" type="button">↻ Aktualisieren</button>
+      </div>
+      <p id="events-status" class="events-status" role="status">Veranstaltungen werden geladen …</p>
+      <div id="events-list" class="events-list"></div>
+      <p class="open-data-note">Quelle: <a href="https://www.offenburg.de/de/zu-gast-in-offenburg/veranstaltungen/veranstaltungssuche/4-wochen/" target="_blank" rel="noopener">Offizieller Veranstaltungskalender der Stadt Offenburg</a>. Bitte prüfe Details und mögliche Änderungen auf der Originalseite.</p>
     </section>
   </div>
 
@@ -377,6 +412,12 @@
     const tourList = document.getElementById("tour-list"), tourNameInput = document.getElementById("tour-name");
     const tourModeSelect = document.getElementById("tour-mode"), tourSelectedList = document.getElementById("tour-selected-list");
     const tourMessage = document.getElementById("tour-message"), tourMapSummary = document.getElementById("tour-map-summary");
+    const tourThemeSelect = document.getElementById("tour-theme");
+    const eventsModal = document.getElementById("events-modal");
+    const eventsList = document.getElementById("events-list");
+    const eventsStatus = document.getElementById("events-status");
+    const eventsCategory = document.getElementById("events-category");
+    let eventsData = [];
 
     async function apiRequest(url, options = {}) {
       const response = await fetch(url, {
@@ -388,6 +429,75 @@
       return result;
     }
     
+    function eventCategory(event) {
+      const text = (event.title + " " + event.description).toLocaleLowerCase("de");
+      if (/sport|lauf|turnier|fitness|fußball|fussball|rad|bewegung/.test(text)) return "sport";
+      if (/kind|famil|treff|stammtisch|gemeinschaft|jugend|krabbel|senior|begegnung/.test(text)) return "community";
+      if (/markt|messe|verkauf|flohmarkt|basar/.test(text)) return "other";
+      return "culture";
+    }
+    function renderEvents() {
+      eventsList.replaceChildren();
+      const selected = eventsCategory.value;
+      const filtered = eventsData.filter(event => selected === "all" || eventCategory(event) === selected);
+      if (!filtered.length) {
+        const empty = document.createElement("p");
+        empty.className = "sidebar-empty";
+        empty.textContent = eventsData.length ? "Für diesen Filter sind aktuell keine Einträge vorhanden." : "Momentan konnten keine Veranstaltungen geladen werden.";
+        eventsList.append(empty);
+        return;
+      }
+      filtered.forEach(event => {
+        const card = document.createElement("article");
+        card.className = "event-card";
+        const title = document.createElement("h3");
+        title.textContent = event.title;
+        card.append(title);
+        if (event.date) { const date = document.createElement("p"); date.className = "event-meta"; date.textContent = "🗓 " + event.date; card.append(date); }
+        if (event.location) { const place = document.createElement("p"); place.className = "event-meta"; place.textContent = "📍 " + event.location; card.append(place); }
+        if (event.description) { const description = document.createElement("p"); description.className = "event-description"; description.textContent = event.description; card.append(description); }
+        const link = document.createElement("a");
+        link.className = "event-link";
+        link.href = event.url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "Details auf der Stadtseite ↗";
+        card.append(link);
+        eventsList.append(card);
+      });
+    }
+    async function loadEvents(force = false) {
+      if (force) eventsStatus.textContent = "Aktualisiere Veranstaltungskalender …";
+      else if (!eventsData.length) eventsStatus.textContent = "Veranstaltungen werden geladen …";
+      try {
+        const response = await fetch("/api/events", { cache: force ? "no-store" : "default" });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Veranstaltungen konnten nicht geladen werden.");
+        eventsData = Array.isArray(result.events) ? result.events : [];
+        eventsStatus.textContent = eventsData.length + " Einträge aus dem offiziellen Veranstaltungskalender. Die Liste wird automatisch zwischengespeichert und kann aktualisiert werden.";
+        renderEvents();
+      } catch (error) {
+        eventsData = [];
+        eventsList.replaceChildren();
+        eventsStatus.textContent = error.message + " ";
+        const link = document.createElement("a");
+        link.href = "https://www.offenburg.de/de/zu-gast-in-offenburg/veranstaltungen/veranstaltungssuche/4-wochen/";
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "Offiziellen Kalender öffnen";
+        eventsStatus.append(link);
+        renderEvents();
+      }
+    }
+    document.getElementById("events-button").addEventListener("click", () => {
+      eventsModal.classList.add("visible");
+      if (!eventsData.length) loadEvents();
+    });
+    document.getElementById("close-events").addEventListener("click", () => eventsModal.classList.remove("visible"));
+    eventsModal.addEventListener("click", event => { if (event.target === eventsModal) eventsModal.classList.remove("visible"); });
+    document.getElementById("events-refresh").addEventListener("click", () => loadEvents(true));
+    eventsCategory.addEventListener("change", renderEvents);
+
     function pointInRing(point, ring) {
       const [x,y]=point; let inside=false;
       for(let i=0,j=ring.length-1;i<ring.length;j=i++){
@@ -606,10 +716,18 @@
       });
     }
 
+    function poiMatchesTourTheme(poi) {
+      if (!tourSelectionActive || tourThemeSelect.value === "all") return true;
+      const categoryId = poi.categoryId || "sehenswuerdigkeit";
+      if (tourThemeSelect.value === "history") return ["sehenswuerdigkeit", "kultur", "bildung"].includes(categoryId);
+      if (tourThemeSelect.value === "nature") return categoryId === "park";
+      if (tourThemeSelect.value === "leisure") return ["restaurant", "cafe", "park", "kultur"].includes(categoryId);
+      return true;
+    }
     function renderPois() {
       poiLayer.clearLayers();
       poiMarkers.clear();
-      pois.filter((poi) => visibleCategoryIds.has(poi.categoryId || "sehenswuerdigkeit")).forEach((poi) => {
+      pois.filter((poi) => visibleCategoryIds.has(poi.categoryId || "sehenswuerdigkeit") && poiMatchesTourTheme(poi)).forEach((poi) => {
         const category = getCategory(poi.categoryId || "sehenswuerdigkeit");
         const markerIcon = L.divIcon({
           className: "",
@@ -1185,12 +1303,13 @@
     function openTourEditor(tour=null) {
       editingTourId=tour?tour.id:null; selectedTourPoiIds=tour?[...tour.poiIds]:[];
       document.getElementById("tour-editor-title").textContent=tour?"Tour bearbeiten":"Neue Tour erstellen";
-      tourNameInput.value=tour?.name||""; tourModeSelect.value=tour?.mode||"foot"; tourMessage.textContent="";
+      tourNameInput.value=tour?.name||""; tourModeSelect.value=tour?.mode||"foot"; tourThemeSelect.value="all"; tourMessage.textContent="";
       tourEditor.classList.add("visible"); toursModal.classList.add("visible", "tour-selecting"); tourSelectionActive=true;
       visibleCategoryIds=new Set(categories.map(x=>x.id)); renderCategoryControls(); renderPois(); renderTourSelection();
       tourMessage.textContent="Wähle jetzt die POIs direkt auf der Karte aus.";
     }
-    function closeTourEditor() { tourEditor.classList.remove("visible"); toursModal.classList.remove("tour-selecting"); tourSelectionActive=false; editingTourId=null; selectedTourPoiIds=[]; renderPois(); }
+    function closeTourEditor() { tourThemeSelect.value="all"; tourEditor.classList.remove("visible"); toursModal.classList.remove("tour-selecting"); tourSelectionActive=false; editingTourId=null; selectedTourPoiIds=[]; renderPois(); }
+    tourThemeSelect.addEventListener("change", () => { renderPois(); });
     function toggleTourPoi(id) { if(!tourSelectionActive)return; const i=selectedTourPoiIds.indexOf(id); if(i>=0)selectedTourPoiIds.splice(i,1); else selectedTourPoiIds.push(id); renderTourSelection(); }
     function renderTourSelection() {
       tourSelectedList.replaceChildren();
