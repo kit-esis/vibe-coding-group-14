@@ -267,6 +267,7 @@ async function getOffenburgEvents() {
     const afterText = cleanEventHtml(html.slice(afterStart, afterEnd));
     const dateMatch = beforeText.match(/(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?\s*\d{1,2}\.\s*\d{1,2}\.\s*\d{4}[^|·]{0,100}|\d{1,2}\.\s*\d{1,2}\.\s*\d{4}[^|·]{0,100}|Jeden\s+[^|·]{0,120}/i);
     const date = dateMatch ? dateMatch[0].trim() : "";
+    if (!date) continue;
     const locationMatch = beforeText.match(/\|\s*([^|]{3,160})$/);
     const location = locationMatch ? locationMatch[1].trim() : "";
     const description = afterText.replace(/^(?:\s*·\s*)+/, "").slice(0, 360);
