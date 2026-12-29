@@ -213,6 +213,83 @@ app.get("/api/open-data", async (req, res) => {
   }
 });
 
+
+const OFFENBURG_EVENTS_URL = "https://www.offenburg.de/de/zu-gast-in-offenburg/veranstaltungen/veranstaltungssuche/4-wochen/";
+
+function decodeHtmlEntities(value) {
+  return String(value || "")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&uuml;/gi, "ü").replace(/&Uuml;/gi, "Ü")
+    .replace(/&ouml;/gi, "ö").replace(/&Ouml;/gi, "Ö")
+    .replace(/&auml;/gi, "ä").replace(/&Auml;/gi, "Ä")
+    .replace(/&szlig;/gi, "ß")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
+}
+
+function cleanEventHtml(value) {
+  return decodeHtmlEntities(String(value || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<br\s*\/?>/gi, " · ")
+    .replace(/<[^>]+>/g, " "))
+    .replace(/[\t\r\n]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+let eventsCache = { expires: 0, events: null };
+async function getOffenburgEvents() {
+  if (eventsCache.events && eventsCache.expires > Date.now()) return eventsCache.events;
+  const response = await fetch(OFFENBURG_EVENTS_URL, {
+    headers: { "User-Agent": "Offenburg-StadtApp/1.0 (KIT student project)", "Accept-Language": "de" },
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error("Der Veranstaltungskalender antwortet momentan nicht (HTTP " + response.status + ").");
+  const html = await response.text();
+  const headingPattern = /<h[2-4][^>]*>\s*<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>\s*<\/h[2-4]>/gi;
+  const matches = [...html.matchAll(headingPattern)];
+  const events = [];
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i];
+    const rawHref = match[1];
+    const title = cleanEventHtml(match[2]);
+    if (!title || title.length > 180) continue;
+    let url;
+    try { url = new URL(rawHref, OFFENBURG_EVENTS_URL); } catch { continue; }
+    if (url.hostname !== "www.offenburg.de" && url.hostname !== "offenburg.de") continue;
+    const before = html.slice(Math.max(0, match.index - 900), match.index);
+    const afterStart = match.index + match[0].length;
+    const afterEnd = i + 1 < matches.length ? matches[i + 1].index : Math.min(html.length, afterStart + 1800);
+    const beforeText = cleanEventHtml(before).slice(-450);
+    const afterText = cleanEventHtml(html.slice(afterStart, afterEnd));
+    const dateMatch = beforeText.match(/(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?\s*\d{1,2}\.\s*\d{1,2}\.\s*\d{4}[^|·]{0,100}|\d{1,2}\.\s*\d{1,2}\.\s*\d{4}[^|·]{0,100}|Jeden\s+[^|·]{0,120}/i);
+    const date = dateMatch ? dateMatch[0].trim() : "";
+    const locationMatch = beforeText.match(/\|\s*([^|]{3,160})$/);
+    const location = locationMatch ? locationMatch[1].trim() : "";
+    const description = afterText.replace(/^(?:\s*·\s*)+/, "").slice(0, 360);
+    events.push({ title, date, location, description, url: url.href });
+  }
+  if (!events.length) throw new Error("Die Veranstaltungsseite wurde erreicht, aber ihre Einträge konnten nicht zuverlässig gelesen werden.");
+  eventsCache = { events, expires: Date.now() + 10 * 60 * 1000 };
+  return events;
+}
+
+app.get("/api/events", async (req, res) => {
+  try {
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json({ events: await getOffenburgEvents(), source: OFFENBURG_EVENTS_URL });
+  } catch (error) {
+    console.error("Offenburger Veranstaltungskalender:", error);
+    res.status(503).json({
+      error: "Der Veranstaltungskalender ist gerade nicht verfügbar. Du kannst die aktuellen Termine direkt auf der offiziellen Stadtseite ansehen.",
+      source: OFFENBURG_EVENTS_URL
+    });
+  }
+});
+
 app.get("/api/categories", (req, res) => {
   res.json(CATEGORIES);
 });
